@@ -43,6 +43,7 @@ local tostring = tostring
 
 local GUIFW = require("lua-gl.guifw")
 local C = require("lua-gl.constants")
+local events = require("lua-gl.events")
 local objects = require("lua-gl.objects")
 local ports = require("lua-gl.ports")
 local conn = require("lua-gl.connector")
@@ -590,11 +591,10 @@ objFuncs = {
 		-- Setup the interactive move operation here
 		-- Set refX,refY as the mouse coordinate on the canvas
 		local refX,refY = cnvobj:sCoor2dCoor(GUIFW.getMouseOnCanvas(cnvobj))
-		local oldBCB = cnvobj.cnv.button_cb
-		local oldMCB = cnvobj.cnv.motion_cb
-		
+		local hid	-- ID of the mouse event handlers of this operation
+
 		-- Sort the group elements in ascending order ranking
-		table.sort(grp,function(one,two) 
+		table.sort(grp,function(one,two)
 				return one.order < two.order
 		end)
 
@@ -663,21 +663,20 @@ objFuncs = {
 			end
 			-- Update the order number for all items 
 			fixOrder(cnvobj)
-			-- Restore the previous button_cb and motion_cb
-			cnvobj.cnv.button_cb = oldBCB
-			cnvobj.cnv.motion_cb = oldMCB	
-			
+			-- Remove the mouse event handlers of this operation
+			events.popHandlers(cnvobj,hid)
+
 			-- Check all the ports in the drawn structure and see if any port lies on this connector then connect to it
 			conn.assimilateConnList(cnvobj,allConns)
 			-- Connect ports to any overlapping connector on the port. These are the ports that were moved with the objects
 			conn.connectOverlapPorts(cnvobj,nil,allPorts)	-- This takes care of splitting the connector segments as well if needed
-			-- Check whether this port now overlaps with another port then this connector is shorted to that port as well so 
-			ports.connectOverlapPorts(cnvobj,allPorts)		
+			-- Check whether this port now overlaps with another port then this connector is shorted to that port as well so
+			ports.connectOverlapPorts(cnvobj,allPorts)
 			cnvobj:refresh()
 			cnvobj.op[opptr] = nil
 			utility.undopost(cnvobj,key)
 		end
-		
+
 		local op = {}
 		cnvobj.op[opptr] = op
 		op.mode = "MOVE"	-- Set the mode to drawing object
@@ -686,34 +685,30 @@ objFuncs = {
 		op.ref = {x=refX,y=refY}
 		op.objList = grp
 		op.connList = connM
-		
-		-- button_CB to handle interactive move ending
-		function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-			x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-			-- Check if any hooks need to be processed here
-			cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
-			if button == GUIFW.BUTTON1 and pressed == 1 then
+
+		-- Mouse button handler to end the interactive move (x,y are database coordinates)
+		local function buttonH(button,pressed,x,y,status)
+			if button == C.BUTTON1 and pressed == 1 then
 				-- End the move
 				moveEnd()
 			end
-			-- Process any hooks 
-			cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y,status})
 		end
-		
-		function cnvobj.cnv:motion_cb(x,y,status)
-			-- Move all items in the grp 
+
+		-- Mouse motion handler (x,y are database coordinates)
+		local function motionH(x,y,status)
+			-- Move all items in the grp
 			if op.mode == "MOVE" then
-				x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
 				x,y = cnvobj:snap(x-refX,y-refY)
 				local offx,offy = x+op.coor1.x-grp[1].x[1],y+op.coor1.y-grp[1].y[1]
 				-- Now move the objects
 				objects.shiftObjList(grp,offx,offy,rm)
 				-- Now move the connectors
-				conn.shiftConnList(connM,offx,offy,rm)				
+				conn.shiftConnList(connM,offx,offy,rm)
 				cnvobj:refresh()
 			end
-		end	
-		op.motion = cnvobj.cnv.motion_cb
+		end
+		hid = events.pushHandlers(cnvobj,buttonH,motionH)
+		op.motion = motionH
 		return opptr
 	end,
 	
@@ -887,8 +882,7 @@ objFuncs = {
 		
 		-- Set refX,refY as the mouse coordinate on the canvas
 		local refX,refY = cnvobj:sCoor2dCoor(GUIFW.getMouseOnCanvas(cnvobj))
-		local oldBCB = cnvobj.cnv.button_cb
-		local oldMCB = cnvobj.cnv.motion_cb
+		local hid	-- ID of the mouse event handlers of this operation
 		-- Backup the orders of the elements to move and change their orders to display in the front
 		local oldObjOrder = {}
 		for i = 1,#grp do
@@ -966,9 +960,8 @@ objFuncs = {
 			
 			-- Regenerate the segments according to the coordinates calculated in connSrc
 			objects.regenConn(cnvobj,rm,grp,connSrc,finalRouter,jsFinal)
-			-- Restore the previous button_cb and motion_cb
-			cnvobj.cnv.button_cb = oldBCB
-			cnvobj.cnv.motion_cb = oldMCB
+			-- Remove the mouse event handlers of this operation
+			events.popHandlers(cnvobj,hid)
 			-- Get all the ports that were dragged
 			local allPorts,allConns = objects.getAllPortsAndConnectors(grp)
 			-- Short and Merge all the connectors that were connected to ports
@@ -995,25 +988,17 @@ objFuncs = {
 		op.connList = segList
 		op.objList = grp
 		
-		-- button_CB to handle object dragging
-		function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-			--y = cnvobj.height - y
-			x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-			-- Check if any hooks need to be processed here
+		-- Mouse button handler to handle object dragging (x,y are database coordinates)
+		local function buttonH(button,pressed,x,y,status)
 			--print("DRAG button_Cb")
-			cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y, status})
-			if button == GUIFW.BUTTON1 and pressed == 1 then
+			if button == C.BUTTON1 and pressed == 1 then
 				--print("Drag end")
 				dragEnd()
 			end
-			-- Process any hooks 
-			cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y, status})
 		end
 		
-		-- motion_cb to handle object dragging
-		function cnvobj.cnv:motion_cb(x,y,status)
-			--y = cnvobj.height - y
-			x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
+		-- Mouse motion handler to handle object dragging (x,y are database coordinates)
+		local function motionH(x,y,status)
 			-- Drag the connectors
 			x,y = cnvobj:snap(x-refX,y-refY)	-- Total amount mouse has moved since drag started
 			local offx,offy = x+op.coor1.x-grp[1].x[1],y+op.coor1.y-grp[1].y[1]		-- The offset to be applied now to the items being dragged
@@ -1026,7 +1011,8 @@ objFuncs = {
 			objects.regenConn(cnvobj,rm,grp,connSrc,dragRouter,jsDrag)
 			cnvobj:refresh()
 		end
-		op.motion = cnvobj.cnv.motion_cb
+		hid = events.pushHandlers(cnvobj,buttonH,motionH)
+		op.motion = motionH
 		return opptr
 	end,
 
@@ -1092,8 +1078,9 @@ objFuncs = {
 		-- Get the center coordinates of the data being loaded. This will be the anchor point where the mouse will hold it or which will be placed on the center of the visible canvas
 		local ctrX,ctrY = math.floor((maxX+minX)/2),math.floor((maxY+minY)/2)
 		if not interactive then
-			x = x or math.floor(tonumber(cnvobj.cnv.rastersize:match("(%d+)x%d+"))/2)
-			y = y or math.floor(tonumber(cnvobj.cnv.rastersize:match("%d+x(%d+)"))/2)
+			local w,h = GUIFW.getCanvasSize(cnvobj)
+			x = x or math.floor(w/2)
+			y = y or math.floor(h/2)
 			--x,y = cnvobj:snap(cnvobj:sCoor2dCoor(x,y))
 			x,y = cnvobj:snap(x,y)
 		else
@@ -1396,7 +1383,7 @@ objFuncs = {
 		cnvobj.viewPort = {
 			xmin = 0,
 			ymin = 0,
-			xmax = tonumber(cnvobj.cnv.rastersize:match("(%d+)x%d+"))-1
+			xmax = GUIFW.getCanvasSize(cnvobj)-1
 		}
 
 		-- Attributes setting API
@@ -1444,34 +1431,9 @@ objFuncs = {
 			return cnvobj.viewOptions.visualProp[itemType]
 		end
 		
-		-- Setup the callback functions
-		function cnvobj.cnv.map_cb()
-			GUIFW.mapCB(cnvobj)	
-		end
-		
-		function cnvobj.cnv.unmap_cb()
-			GUIFW.unmapCB(cnvobj)
-		end
-		
-		function cnvobj.cnv:resize_cb(width,height)
-			cnvobj.width = width
-			cnvobj.height = height
-			GUIFW.resizeCB(cnvobj,width,height)
-			GUIFW.render(cnvobj)
-		end
-		
-		function cnvobj.cnv.action()
-			GUIFW.render(cnvobj)
-		end
-		
-		function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-			GUIFW.buttonCB(cnvobj,button,pressed,x,y, status)
-		end
-		
-		function cnvobj.cnv:motion_cb(x, y, status)
-			GUIFW.motionCB(cnvobj,x,y, status)		
-		end
-		
+		-- Reset the mouse event handlers. Interactive operations push their handlers on this stack (see events.lua)
+		events.init(cnvobj)
+
 		return true
 	end,	-- erase ends
 	
@@ -1525,16 +1487,16 @@ objFuncs = {
 	viewportPara = GUIFW.viewportPara,
 	doprint = GUIFW.doprint,
 	fontPt2Pixel = GUIFW.fontPt2Pixel,
-	isctrl = GUIFW.isctrl,
-	isshift = GUIFW.isshift,
-	isdouble = GUIFW.isdouble,
-	isalt = GUIFW.isalt,
-	issys = GUIFW.issys,
+	isctrl = events.isctrl,
+	isshift = events.isshift,
+	isdouble = events.isdouble,
+	isalt = events.isalt,
+	issys = events.issys,
 	-- Initialize the graphical constants here
 	MOUSE = {
-		BUTTON1 = GUIFW.BUTTON1,	-- Left button
-		BUTTON2 = GUIFW.BUTTON2,	-- Middle button
-		BUTTON3 = GUIFW.BUTTON3,	-- Right button
+		BUTTON1 = C.BUTTON1,	-- Left button
+		BUTTON2 = C.BUTTON2,	-- Middle button
+		BUTTON3 = C.BUTTON3,	-- Right button
 	},
 	GRAPHICS = (function()
 		-- All the backend independent graphical constants (see lua-gl.constants)
@@ -1665,10 +1627,25 @@ new = function(para)
 		end
 	end
 	
-	-- Create the canvas element
-	cnvobj.cnv = GUIFW.newCanvas()
-	cnvobj.cnv.rastersize=""..cnvobj.width.."x"..cnvobj.height..""
-	
+	-- Create the canvas element. The backend sends the canvas events to these functions
+	GUIFW.newCanvas(cnvobj,cnvobj.width,cnvobj.height,{
+		button = function(button,pressed,x,y,status)
+			events.buttonEvent(cnvobj,button,pressed,x,y,status)
+		end,
+		motion = function(x,y,status)
+			events.motionEvent(cnvobj,x,y,status)
+		end,
+		resize = function(width,height)
+			cnvobj.width = width
+			cnvobj.height = height
+			cnvobj:processHooks("RESIZED",{width,height})
+			GUIFW.render(cnvobj)
+		end,
+		paint = function()
+			GUIFW.render(cnvobj)
+		end
+	})
+
 	setmetatable(cnvobj,{__index = objFuncs})
 	
 	assert(objFuncs.erase(cnvobj),"Could not initialize the canvas object")

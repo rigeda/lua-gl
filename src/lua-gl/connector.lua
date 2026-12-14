@@ -17,6 +17,8 @@ local tu = require("tableUtils")
 local coorc = require("lua-gl.CoordinateCalc")
 local router = require("lua-gl.router")
 local GUIFW = require("lua-gl.guifw")
+local events = require("lua-gl.events")
+local C = require("lua-gl.constants")
 local PORTS = require("lua-gl.ports")
 
 local WEAKV = {__mode="v"}	-- metatable to set weak values
@@ -1608,8 +1610,7 @@ moveConn = function(cnvobj,connM,offx,offy)
 	-- Setup the interactive move operation here
 	-- Set refX,refY as the mouse coordinate on the canvas
 	local refX,refY = cnvobj:sCoor2dCoor(GUIFW.getMouseOnCanvas(cnvobj))	-- mouse position on canvas coordinates
-	local oldBCB = cnvobj.cnv.button_cb
-	local oldMCB = cnvobj.cnv.motion_cb
+	local hid	-- ID of the mouse event handlers of this operation
 	
 	-- Sort the group elements in ascending order ranking
 	table.sort(connM,function(one,two) 
@@ -1647,9 +1648,8 @@ moveConn = function(cnvobj,connM,offx,offy)
 		end
 		-- Update the order number for all items 
 		fixOrder(cnvobj)
-		-- Restore the previous button_cb and motion_cb
-		cnvobj.cnv.button_cb = oldBCB
-		cnvobj.cnv.motion_cb = oldMCB	
+		-- Remove the mouse event handlers of this operation
+		events.popHandlers(cnvobj,hid)
 		-- Check all the ports in the drawn structure and see if any port lies on this connector then connect to it
 		assimilateConnList(cnvobj,connM)
 		
@@ -1666,30 +1666,25 @@ moveConn = function(cnvobj,connM,offx,offy)
 	op.ref = {x=refX,y=refY}
 	op.connList = connM
 	
-	-- button_CB to handle segment dragging
-	function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-		-- Check if any hooks need to be processed here
-		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y, status})
-		if button == GUIFW.BUTTON1 and pressed == 1 then
+	-- Mouse button handler to handle segment dragging (x,y are database coordinates)
+	local function buttonH(button,pressed,x,y,status)
+		if button == C.BUTTON1 and pressed == 1 then
 			-- End the move
 			moveEnd()
 		end
-		-- Process any hooks 
-		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y, status})	
 	end
 	
-	-- motion_cb to handle segment dragging
-	function cnvobj.cnv:motion_cb(x,y,status)
+	-- Mouse motion handler to handle segment dragging (x,y are database coordinates)
+	local function motionH(x,y,status)
 		if op.mode == "MOVECONN" then
-			x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
 			x,y = cnvobj:snap(x-refX,y-refY)
 			local offx,offy = x+op.coor1.x-connM[1].segments[1].start_x,y+op.coor1.y-connM[1].segments[1].start_y
 			shiftConnList(connM,offx,offy,rm)
 			cnvobj:refresh()
 		end
 	end
-	op.motion = cnvobj.cnv.motion_cb
+	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	op.motion = motionH
 	return opptr
 end
 
@@ -2306,8 +2301,7 @@ dragSegment = function(cnvobj,segList,offx,offy,finalRouter,jsFinal,dragRouter,j
 	-- Setup the interactive drag operation here
 	-- Set refX,refY as the mouse coordinate on the canvas
 	local refX,refY = cnvobj:sCoor2dCoor(GUIFW.getMouseOnCanvas(cnvobj))	-- mouse position on canvas coordinates
-	local oldBCB = cnvobj.cnv.button_cb
-	local oldMCB = cnvobj.cnv.motion_cb
+	local hid	-- ID of the mouse event handlers of this operation
 	
 	-- Backup the orders of the connectors
 	local oldConnOrder = {}
@@ -2352,8 +2346,7 @@ dragSegment = function(cnvobj,segList,offx,offy,finalRouter,jsFinal,dragRouter,j
 		assimilateConnList(cnvobj,connList)
 		-- Reset mode
 		cnvobj.op[opptr] = nil
-		cnvobj.cnv.button_cb = oldBCB
-		cnvobj.cnv.motion_cb = oldMCB
+		events.popHandlers(cnvobj,hid)
 		utility.undopost(cnvobj,key)
 		cnvobj:refresh()
 	end
@@ -2369,23 +2362,15 @@ dragSegment = function(cnvobj,segList,offx,offy,finalRouter,jsFinal,dragRouter,j
 	-- fill segsToRemove with the segments in segList
 	op.segsToRemove = segsToRemove
 
-	-- button_CB to handle segment dragging
-	function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-		-- Check if any hooks need to be processed here
-		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y, status})
-		if button == GUIFW.BUTTON1 and pressed == 1 then
+	-- Mouse button handler to handle segment dragging (x,y are database coordinates)
+	local function buttonH(button,pressed,x,y,status)
+		if button == C.BUTTON1 and pressed == 1 then
 			dragEnd()
 		end
-		-- Process any hooks 
-		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y, status})	
 	end
 	
-	-- motion_cb to handle segment dragging
-	function cnvobj.cnv:motion_cb(x,y,status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
+	-- Mouse motion handler to handle segment dragging (x,y are database coordinates)
+	local function motionH(x,y,status)
 		--print("drag segment motion_cb")
 		x,y = cnvobj:snap(x-refX,y-refY)	-- Total amount mouse has moved since drag started
 		local offx,offy = x+op.coor1.x-segList[1].seg.start_x,y+op.coor1.y-segList[1].seg.start_y		-- The offset to be applied now to the items being dragged
@@ -2393,7 +2378,8 @@ dragSegment = function(cnvobj,segList,offx,offy,finalRouter,jsFinal,dragRouter,j
 		regenSegments(cnvobj,op,dragRouter,jsDrag,offx,offy)
 		cnvobj:refresh()
 	end
-	op.motion = cnvobj.cnv.motion_cb
+	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	op.motion = motionH
 	return opptr
 end
 
@@ -2566,9 +2552,7 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 	-- On a mouse left click it creates an anchor point if there is no port or connector at that point
 	-- On a mouse right click it ends the connector
 	
-	-- Backup the old button_cb and motion_cb functions
-	local oldBCB = cnvobj.cnv.button_cb
-	local oldMCB = cnvobj.cnv.motion_cb
+	local hid	-- ID of the mouse event handlers of this operation
 	
 	local op = {}
 	local opptr = #cnvobj.op + 1
@@ -2607,8 +2591,7 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 			end
 		end
 		cnvobj.op[opptr] = nil
-		cnvobj.cnv.button_cb = oldBCB
-		cnvobj.cnv.motion_cb = oldMCB
+		events.popHandlers(cnvobj,hid)
 		utility.undopost(cnvobj,key)
 	end		-- Function endConnector ends here
 	
@@ -2629,37 +2612,28 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 	
 	startConnector(refX,refY)
 	
-	-- button_CB to handle connector drawing
-	function cnvobj.cnv:button_cb(button,pressed,x,y,status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-		-- Check if any hooks need to be processed here
-		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
-		local xo,yo = x,y
+	-- Mouse button handler to handle connector drawing (x,y are database coordinates)
+	local function buttonH(button,pressed,x,y,status)
 		x,y = cnvobj:snap(x,y)
-		if button == GUIFW.BUTTON1 and pressed == 1 then
+		if button == C.BUTTON1 and pressed == 1 then
 			if #cnvobj:getPortFromXY(x, y) > 0 or #getConnFromXY(cnvobj,x,y,0) > 1 then	-- 1 is the connector being drawn right now
 				endConnector()
 			else
 				setWaypoint(x,y)
 			end
 		end
-		if button == GUIFW.BUTTON3 and pressed == 1 then
+		if button == C.BUTTON3 and pressed == 1 then
 			-- Event 3 (right click)
 			endConnector()
 		end
-		-- Process any hooks 
-		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,xo,yo,status})
 	end
 	
 	dragRouter = dragRouter or cnvobj.options.router[9]
 	jsDrag = jsDrag or 1
 	
-	function cnvobj.cnv:motion_cb(x,y,status)
+	local function motionH(x,y,status)
 		--connectors
 		if cnvobj.op[opptr].mode == "DRAWCONN" then
-			--y = cnvobj.height - y
-			x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
 			local cIndex = op.cIndex
 			local segStart = op.startseg
 			local startX = op.start.x
@@ -2694,7 +2668,8 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 			cnvobj:refresh()
 		end			
 	end
-	op.motion = cnvobj.cnv.motion_cb
+	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	op.motion = motionH
 	return opptr
 end	-- end drawConnector function
 

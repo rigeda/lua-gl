@@ -1244,8 +1244,8 @@ local function rotateFlip(para)
 		local prx,pry = cnvobj:snap(op.ref.x,op.ref.y)
 		-- Rotate/Flip the reference coordinate for the drag operation
 		op.coor1.x,op.coor1.y = cnvobj:rotateFlip(op.coor1.x,op.coor1.y,prx,pry,para)
-		local x,y = cnvobj:getMouseOnCanvas()
-		op.motion(cnvobj.cnv,x,y)
+		-- Update the operation for the current mouse position (op.motion takes database coordinates)
+		op.motion(cnvobj:sCoor2dCoor(cnvobj:getMouseOnCanvas()))
 		cnvobj:refresh()
 	elseif mode == "MOVE" or mode == "MOVESEG" or mode == "MOVEOBJ" then
 		-- Compile item list
@@ -1270,8 +1270,8 @@ local function rotateFlip(para)
 		cnvobj:rotateFlipItems(items,refX,refY,para)
 		local prx,pry = cnvobj:snap(op.ref.x,op.ref.y)
 		op.coor1.x,op.coor1.y = cnvobj:rotateFlip(op.coor1.x,op.coor1.y,prx,pry,para)
-		local x,y = cnvobj:getMouseOnCanvas()
-		op.motion(cnvobj.cnv,x,y)
+		-- Update the operation for the current mouse position (op.motion takes database coordinates)
+		op.motion(cnvobj:sCoor2dCoor(cnvobj:getMouseOnCanvas()))
 		cnvobj:refresh()
 	else
 		-- Get list of items

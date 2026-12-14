@@ -18,6 +18,7 @@ local pairs = pairs
 local floor = math.floor
 local abs = math.abs
 local tostring = tostring
+local tonumber = tonumber
 
 local print = print
 
@@ -76,11 +77,6 @@ local cdmap = {
 	[C.BASE_RIGHT] = cd.BASE_RIGHT,
 }
 
--- Mouse buttons (TEMPORARY: still the IUP values until the event handling is moved out of the IUP callbacks)
-M.BUTTON1 = iup.BUTTON1	-- Left mouse button
-M.BUTTON2 = iup.BUTTON2	-- Middle mouse button
-M.BUTTON3 = iup.BUTTON3	-- Right mouse button
-
 -- Function to convert the lua-gl font style bit flags to the CD font style
 local function cdFontStyle(style)
 	local s = cd.PLAIN
@@ -91,55 +87,80 @@ local function cdFontStyle(style)
 	return s
 end
 
-function mapCB(cnvobj)
-	--local cd_Canvas = cd.CreateCanvas(cd.IUP, cnvobj.cnv)
-	local cd_bCanvas = cd.CreateCanvas(cd.IUPDBUFFER,cnvobj.cnv) --cd_Canvas)
-	--cnvobj.cdCanvas = cd_Canvas
-	cnvobj.cdbCanvas = cd_bCanvas
+-- Mapping of the IUP mouse buttons to the lua-gl buttons
+local buttonmap = {
+	[iup.BUTTON1] = C.BUTTON1,
+	[iup.BUTTON2] = C.BUTTON2,
+	[iup.BUTTON3] = C.BUTTON3,
+}
+
+-- Function to convert the IUP status string of a mouse event to the lua-gl status table
+local function statusTable(status)
+	return {
+		shift = iup.isshift(status),
+		ctrl = iup.iscontrol(status),
+		alt = iup.isalt(status),
+		sys = iup.issys(status),
+		double = iup.isdouble(status),
+		button1 = iup.isbutton1(status),
+		button2 = iup.isbutton2(status),
+		button3 = iup.isbutton3(status),
+	}
 end
 
-function unmapCB(cnvobj)
-	local cd_bCanvas = cnvobj.cdbCanvas
-	--local cd_Canvas = cnvobj.cdCanvas
-	cd_bCanvas:Kill()
-	--cd_Canvas:Kill()
+-- Function to create the canvas element and connect its events to the lua-gl engine
+-- The canvas is stored in cnvobj.cnv. The host application places it in its user interface.
+-- width,height is the initial size of the canvas in pixels
+-- callbacks is a table with the functions the backend calls:
+--[[
+{
+	button = function(button,pressed,x,y,status),	-- mouse button press (pressed=1) or release (pressed=0). button is a lua-gl button constant.
+	motion = function(x,y,status),					-- mouse motion
+	resize = function(width,height),				-- canvas size changed
+	paint = function(),								-- canvas needs to be drawn
+}
+x,y are the canvas coordinates. status is a table with boolean keys shift, ctrl, alt, sys, double, button1, button2, button3
+]]
+function newCanvas(cnvobj,width,height,callbacks)
+	local cnv = iup.canvas{BORDER="NO"}
+	cnv.rastersize = tostring(width).."x"..tostring(height)
+	cnvobj.cnv = cnv
+
+	function cnv:map_cb()
+		cnvobj.cdbCanvas = cd.CreateCanvas(cd.IUPDBUFFER,cnv)
+	end
+
+	function cnv:unmap_cb()
+		cnvobj.cdbCanvas:Kill()
+		cnvobj.cdbCanvas = nil
+	end
+
+	function cnv:resize_cb(w,h)
+		callbacks.resize(w,h)
+	end
+
+	function cnv:action()
+		callbacks.paint()
+	end
+
+	function cnv:button_cb(button,pressed,x,y,status)
+		button = buttonmap[button]
+		if button then
+			callbacks.button(button,pressed,x,y,statusTable(status))
+		end
+	end
+
+	function cnv:motion_cb(x,y,status)
+		callbacks.motion(x,y,statusTable(status))
+	end
+
+	return cnv
 end
 
-function buttonCB(cnvobj,button,pressed,x,y, status)
-	x,y = M.sCoor2dCoor(cnvobj,x,y)	-- Note the coordinates passed to MOUSECLICKPRE and MOUSECLICKPOST are always the database coordinates
-	cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
-	cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y,status})
-end
-
-function motionCB(cnvobj,x, y, status)
-end
-
-function resizeCB(cnvobj,width,height)
-	cnvobj:processHooks("RESIZED",{width,height})	
-end
-
-function isctrl(status)
-	return iup.iscontrol(status)
-end
-
-function isshift(status)
-	return iup.isshift(status)
-end
-
-function isdouble(status)
-	return iup.isdouble(status)
-end
-
-function isalt(status)
-	return iup.isalt(status)
-end
-
-function issys(status)
-	return iup.issys(status)
-end
-
-function newCanvas()
-	return iup.canvas{BORDER="NO"}
+-- Function to get the canvas size in pixels
+function getCanvasSize(cnvobj)
+	local w,h = cnvobj.cnv.rastersize:match("^(%d+)x(%d+)$")
+	return tonumber(w),tonumber(h)
 end
 
 -- Function to return the mouse position on the canvas. The returned coordinates are the same that would have been returned on the 

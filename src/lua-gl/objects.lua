@@ -10,6 +10,8 @@ local min = math.min
 local floor = math.floor
 
 local GUIFW = require("lua-gl.guifw")
+local events = require("lua-gl.events")
+local C = require("lua-gl.constants")
 local utility = require("lua-gl.utility")
 local tu = require("tableUtils")
 local coorc = require("lua-gl.CoordinateCalc")
@@ -418,9 +420,7 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 	-- Setup the interactive move operation here
 	-- Set refX,refY as the mouse coordinate on the canvas
 	local refX,refY = cnvobj:sCoor2dCoor(GUIFW.getMouseOnCanvas(cnvobj))
-	-- Backup the old button_cb and motion_cb
-	local oldMCB = cnvobj.cnv.motion_cb
-	local oldBCB = cnvobj.cnv.button_cb
+	local hid	-- ID of the mouse event handlers of this operation
 	
 	-- Backup the orders of the elements to move and change their orders to display in the front
 	local order = cnvobj.drawn.order
@@ -453,9 +453,8 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 		end
 		-- Update the order number for all items 
 		fixOrder(cnvobj)
-		-- Restore the previous button_cb and motion_cb
-		cnvobj.cnv.button_cb = oldBCB
-		cnvobj.cnv.motion_cb = oldMCB	
+		-- Remove the mouse event handlers of this operation
+		events.popHandlers(cnvobj,hid)
 		-- Make all the port reconnections here
 		-- Short and Merge all the connectors that were connected to ports
 		CONN.shortAndMergeConnectors(cnvobj,allConns)
@@ -475,24 +474,16 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 	op.ref = {x=refX,y=refY}
 	op.objList = grp
 	
-	-- button_CB to handle interactive move ending
-	function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-		-- Check if any hooks need to be processed here
-		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
-		--print("BUTTON_CB execution",button,GUIFW.BUTTON1,pressed)
-		if button == GUIFW.BUTTON1 and pressed == 1 then
+	-- Mouse button handler to handle interactive move ending (x,y are database coordinates)
+	local function buttonH(button,pressed,x,y,status)
+		--print("BUTTON_CB execution",button,C.BUTTON1,pressed)
+		if button == C.BUTTON1 and pressed == 1 then
 			-- End the move
 			moveEnd()
 		end
-		-- Process any hooks 
-		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y,status})
 	end
 	
-	function cnvobj.cnv:motion_cb(x,y,status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
+	local function motionH(x,y,status)
 		-- Move all items in the grp 
 		--local xo,yo = x,y
 		if op.mode == "MOVEOBJ" then
@@ -502,7 +493,8 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 			cnvobj:refresh()
 		end
 	end	
-	op.motion = cnvobj.cnv.motion_cb
+	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	op.motion = motionH
 	return opptr
 end
 
@@ -583,9 +575,7 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 	end
 	-- Setup the interactive draw
 	
-	-- Backup the old button_cb and motion_cb functions
-	local oldBCB = cnvobj.cnv.button_cb
-	local oldMCB = cnvobj.cnv.motion_cb
+	local hid	-- ID of the mouse event handlers of this operation
 	
 	local opptr
 	-- Function to end the interactive drawing mode
@@ -609,8 +599,7 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 			end		
 		end
 		cnvobj.op[opptr] = nil
-		cnvobj.cnv.button_cb = oldBCB
-		cnvobj.cnv.motion_cb = oldMCB		
+		events.popHandlers(cnvobj,hid)
 		cnvobj:refresh()
 		utility.undopost(cnvobj,key)
 	end
@@ -650,20 +639,11 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 		type = "object",
 		item = t
 	}
-	if pts == 1 then
-		drawEnd()
-	end				
-	
-	-- button_CB to handle object drawing
-	function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-		-- Check if any hooks need to be processed here
-		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
-		local xo,yo = x,y
+	-- Mouse button handler to handle object drawing (x,y are database coordinates)
+	local function buttonH(button,pressed,x,y,status)
 		x,y = cnvobj:snap(x,y)
 		
-		if button == GUIFW.BUTTON1 and pressed == 1 then
+		if button == C.BUTTON1 and pressed == 1 then
 			if opptr and cnvobj.op[opptr].mode == "DRAWOBJ" then
 				local x,y = objs[cnvobj.op[opptr].index].x,objs[cnvobj.op[opptr].index].y
 				if M[shape].endDraw(x,y) then	-- Check if the object allows drawing to end otherwise continue drawing, this allows for dynamic shape modules
@@ -673,14 +653,10 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 				end
 			end
 		end
-		-- Process any hooks 
-		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,xo,yo,status})
 	end
 	
-	function cnvobj.cnv:motion_cb(x, y, status)
+	local function motionH(x,y,status)
 		if opptr and cnvobj.op[opptr].mode == "DRAWOBJ" then
-			--y = cnvobj.height - y
-			x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
 			x,y = cnvobj:snap(x,y)
 			local cindex = cnvobj.op[opptr].cindex
 			objs[#objs].x[cindex] = x
@@ -688,7 +664,12 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 			cnvobj:refresh()
 		end
 	end    
-	op.motion = cnvobj.cnv.motion_cb
+	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	op.motion = motionH
+	-- A single point shape is complete right away. This has to be after the handlers are set up since drawEnd removes them
+	if pts == 1 then
+		drawEnd()
+	end
 	return opptr
 end	-- end drawObj function
 
@@ -1000,8 +981,7 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 	-- Setup the interactive move operation here
 	-- Set refX,refY as the mouse coordinate on the canvas equivalent to database coordinates
 	local refX,refY = cnvobj:sCoor2dCoor(GUIFW.getMouseOnCanvas(cnvobj))
-	local oldBCB = cnvobj.cnv.button_cb
-	local oldMCB = cnvobj.cnv.motion_cb
+	local hid	-- ID of the mouse event handlers of this operation
 	-- Backup the orders of the elements to move and change their orders to display in the front
 	local order = cnvobj.drawn.order
 	local oldOrder = {}
@@ -1040,9 +1020,8 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 			print("ROUTING MATRIX ERROR AT dragEnd BEGIN: ",dump)
 			error()
 		end
-		-- Restore the previous button_cb and motion_cb
-		cnvobj.cnv.button_cb = oldBCB
-		cnvobj.cnv.motion_cb = oldMCB
+		-- Remove the mouse event handlers of this operation
+		events.popHandlers(cnvobj,hid)
 		-- Get all the ports that were dragged
 		local allPorts,allConns = getAllPortsAndConnectors(grp)
 		-- Short and Merge all the connectors that were connected to ports
@@ -1082,25 +1061,17 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 	op.finish = dragEnd
 	op.objList = grp
 	
-	-- button_CB to handle object dragging
-	function cnvobj.cnv:button_cb(button,pressed,x,y, status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
-		-- Check if any hooks need to be processed here
+	-- Mouse button handler to handle object dragging (x,y are database coordinates)
+	local function buttonH(button,pressed,x,y,status)
 		--print("DRAG button_Cb")
-		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y, status})
-		if button == GUIFW.BUTTON1 and pressed == 1 then
+		if button == C.BUTTON1 and pressed == 1 then
 			--print("Drag end")
 			dragEnd()
 		end
-		-- Process any hooks 
-		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y, status})
 	end
 	
-	-- motion_cb to handle object dragging
-	function cnvobj.cnv:motion_cb(x,y,status)
-		--y = cnvobj.height - y
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
+	-- Mouse motion handler to handle object dragging (x,y are database coordinates)
+	local function motionH(x,y,status)
 		-- Move all items in the grp 
 		--local xo,yo = x,y
 		x,y = cnvobj:snap(x-refX,y-refY)
@@ -1110,6 +1081,7 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 		regenConn(cnvobj,rm,grp,connSrc,dragRouter,jsDrag)
 		cnvobj:refresh()
 	end
-	op.motion = cnvobj.cnv.motion_cb
+	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	op.motion = motionH
 	return opptr
 end
