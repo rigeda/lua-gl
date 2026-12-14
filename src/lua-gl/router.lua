@@ -12,6 +12,7 @@ local rep = string.rep
 
 local tu = require("tableUtils")
 local coorc = require("lua-gl.CoordinateCalc")
+local GUIFW = require("lua-gl.guifw")
 
 local print = print
 
@@ -504,7 +505,7 @@ function generateSegments(cnvobj, X,Y,x, y,segments,router,jumpSeg)
 		reX = destX
 		reY = destY
 		-- Set the attribute for the jumping segment
-		cnvobj.attributes.visualAttr[s] = jumpSeg == 1 and {vAttr = 5,visualAttr = GUIFW.getFilledObjAttrFunc(cnvobj.viewOptions.visualProp[5]),attr = cnvobj.viewOptions.visualProp[5]}	-- The default jumping connector attribute
+		cnvobj.attributes.visualAttr[s] = jumpSeg == 1 and {vAttr = 5,visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[5]),attr = cnvobj.viewOptions.visualProp[5]}	-- The default jumping connector attribute
 	end
 	--print("FINISH GENSEGS")
 	return reX,reY
