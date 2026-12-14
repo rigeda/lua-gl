@@ -5,7 +5,7 @@
 -- An interactive operation (moving, dragging, drawing) pushes its handlers when it starts and pops them when it ends.
 -- The handlers form a stack so the operations can nest and can end in any order.
 
-local GUIFW = require("lua-gl.guifw")
+local RENDER = require("lua-gl.render")
 
 local table = table
 local type = type
@@ -66,7 +66,7 @@ function buttonEvent(cnvobj,button,pressed,x,y,status)
 	-- The handler active when the event arrived processes it even if a hook changes the handlers
 	local h = cnvobj.handlers
 	local active = h[#h]
-	x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)	-- The coordinates passed to MOUSECLICKPRE and MOUSECLICKPOST are always the database coordinates
+	x,y = RENDER.sCoor2dCoor(cnvobj,x,y)	-- The coordinates passed to MOUSECLICKPRE and MOUSECLICKPOST are always the database coordinates
 	cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
 	if active and active.button then
 		active.button(button,pressed,x,y,status)
@@ -79,7 +79,7 @@ function motionEvent(cnvobj,x,y,status)
 	local h = cnvobj.handlers
 	local active = h[#h]
 	if active and active.motion then
-		x,y = GUIFW.sCoor2dCoor(cnvobj,x,y)
+		x,y = RENDER.sCoor2dCoor(cnvobj,x,y)
 		active.motion(x,y,status)
 	end
 end

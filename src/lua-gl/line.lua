@@ -2,6 +2,7 @@
 
 local coorc = require("lua-gl.CoordinateCalc")
 local GUIFW = require("lua-gl.guifw")
+local RENDER = require("lua-gl.render")
 local OBJ = require("lua-gl.objects")
 
 local floor = math.floor
@@ -16,16 +17,13 @@ else
 	_ENV = M		-- Lua 5.2+
 end
 
-local function draw(cnvobj,cnv,x,y,obj,zoom,xm,ym)
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	cnv:Line(x1,y1,x2,y2)
-	--cnv:Line(x[1],y[1],x[2],y[2])
+local function draw(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	RENDER.line(ctx,x[1],y[1],x[2],y[2])
 	return true
 end
 
-local function drawConn(cnvobj,cnv,x1,y1,x2,y2,zoom,xm,ym)
-	x1,x2,y1,y2 = floor((x1-xm)/zoom),floor((x2-xm)/zoom),floor((y1-ym)/zoom),floor((y2-ym)/zoom)
-	cnv:Line(x1,y1,x2,y2)
+local function drawConn(cnvobj,ctx,x1,y1,x2,y2,zoom,xm,ym)
+	RENDER.line(ctx,x1,y1,x2,y2)
 	return true	
 end
 
@@ -111,13 +109,13 @@ local function endDraw(x,y)
 end
 
 function init(cnvobj)
-	GUIFW.LINE = {
+	RENDER.shapes.LINE = {
 		draw = draw,
 		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[1]),	-- non filled object
 		vAttr = 1,
 		attr = cnvobj.viewOptions.visualProp[1]
 	}
-	GUIFW.CONN = {
+	RENDER.shapes.CONN = {
 		draw = drawConn,
 		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[4]),	-- normal connector
 		vAttr = 4,			

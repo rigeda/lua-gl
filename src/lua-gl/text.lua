@@ -1,6 +1,7 @@
 -- Module to add text drawing functionality to lua-gl
 
 local GUIFW = require("lua-gl.guifw")
+local RENDER = require("lua-gl.render")
 local OBJ = require("lua-gl.objects")
 local coorc = require("lua-gl.CoordinateCalc")
 local type = type
@@ -18,13 +19,15 @@ else
 	_ENV = M		-- Lua 5.2+
 end
 
-local function draw(cnvobj,cnv,x,y,obj,zoom,xm,ym)
-	--local tf,st,sz = GUIFW.getFont(cnv)
-	--cnv:Font(tf,st,floor(sz/zoom))
-	local x1,y1 = floor((x[1]-xm)/zoom),floor((y[1]-ym)/zoom)
-	cnv:Text(x1,y1,obj.data.text)
-	--cnv:Font(tf,st,sz)
+local function draw(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	RENDER.text(ctx,x[1],y[1],obj.data.text)
 	return true
+end
+
+-- Function to return the 4 corners of the text box in database coordinates as an array x1,y1,x2,y2,x3,y3,x4,y4
+local function textBounds(cnvobj,obj)
+	local shape = cnvobj.attributes.visualAttr[obj] or RENDER.shapes.TEXT	-- validity is not checked for the registered shape structure
+	return GUIFW.textBounds(cnvobj,shape.visualAttr,obj.x[1],obj.y[1],obj.data.text)
 end
 
 -- Function to check whether text object is selectable by x,y within the given resolution res (ignored for text case)
@@ -32,17 +35,7 @@ local function checkXY(cnvobj,obj, x, y,res)
 	if obj.shape ~= "TEXT" then
 		return nil
 	end
-	-- First we need to set the right attributes for the text so the bounding rectangle can be calculated
-	local attr = cnvobj.attributes
-	local cd_bcanvas = cnvobj.cdbCanvas
-	local shape = attr.visualAttr[obj] or GUIFW.TEXT	-- validity is not checked for the registered shape structure
-	shape.visualAttr(cd_bcanvas,1)
-	--[[
-	local rect = cd_bcanvas:GetTextBounds(obj.x[1],cd_bcanvas:UpdateYAxis(obj.y[1]),obj.data.text)
-	
-	return coorc.pointInRect(rect[1],rect[2],rect[3],rect[4],rect[5],rect[6],rect[7],rect[8],x,cd_bcanvas:UpdateYAxis(y))                
-	]]
-	local rect = cd_bcanvas:GetTextBounds(obj.x[1],obj.y[1],obj.data.text)
+	local rect = textBounds(cnvobj,obj)
 	
 	return coorc.pointInRect(rect[1],rect[2],rect[3],rect[4],rect[5],rect[6],rect[7],rect[8],x,y)
 end
@@ -55,12 +48,7 @@ local function checkRectOverlap(cnvobj,obj,xr1,yr1,xr2,yr2,full)
 	end
 	
 	-- Get the 4 coordinates of the text object bounding rectangle
-	-- First we need to set the right attributes for the text so the bounding rectangle can be calculated
-	local attr = cnvobj.attributes
-	local cd_bcanvas = cnvobj.cdbCanvas
-	local shape = attr.visualAttr[obj] or GUIFW.TEXT	-- validity is not checked for the registered shape structure
-	shape.visualAttr(cd_bcanvas,1)
-	local rect = cd_bcanvas:GetTextBounds(obj.x[1],obj.y[1],obj.data.text)
+	local rect = textBounds(cnvobj,obj)
 	
 	local x,y = {rect[1],rect[3],rect[5],rect[7]},{rect[2],rect[4],rect[6],rect[8]}
 	
@@ -147,7 +135,7 @@ local function validateData(data)
 end
 
 function init(cnvobj)
-	GUIFW.TEXT = {
+	RENDER.shapes.TEXT = {
 		draw = draw,
 		visualAttr = GUIFW.getTextAttrFunc(cnvobj.viewOptions.visualProp[6]),	-- Text attribute
 		vAttr = 6,

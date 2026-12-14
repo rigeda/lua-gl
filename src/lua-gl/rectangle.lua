@@ -2,6 +2,7 @@
 
 local coorc = require("lua-gl.CoordinateCalc")
 local GUIFW = require("lua-gl.guifw")
+local RENDER = require("lua-gl.render")
 local OBJ = require("lua-gl.objects")
 
 local floor = math.floor
@@ -18,25 +19,19 @@ else
 	_ENV = M		-- Lua 5.2+
 end
 
-local function drawhollow(cnvobj,cnv,x,y,obj,zoom,xm,ym)
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	cnv:Rect(x1, x2, y1, y2)
-    --cnv:Rect(x[1], x[2], y[1], y[2])
+local function drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	RENDER.rect(ctx,x[1],y[1],x[2],y[2])
 	return true
 end
 
-local function drawfilled(cnvobj,cnv,x,y,obj,zoom,xm,ym)
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	cnv:Box(x1, x2, y1, y2)
-	--cnv:Box(x[1], x[2], y[1], y[2])
+local function drawfilled(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	RENDER.box(ctx,x[1],y[1],x[2],y[2])
 	return true
 end
 
-local function drawblockingrectangle(cnvobj,cnv,x,y,obj,zoom,xm,ym)
+local function drawblockingrectangle(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	if(cnvobj.viewOptions.showBlockingRect==true) then
-		local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-		cnv:Rect(x1, x2, y1, y2)
-		--cnv:Rect(x[1], x[2], y[1], y[2])
+		RENDER.rect(ctx,x[1],y[1],x[2],y[2])
 	end
 	return true
 end
@@ -159,19 +154,19 @@ local function endDraw(x,y)
 end
 
 function init(cnvobj)
-	GUIFW.RECT = {
+	RENDER.shapes.RECT = {
 		draw = drawhollow,
 		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[1]),	-- non filled object
 		vAttr = 1,
 		attr = cnvobj.viewOptions.visualProp[1]
 	}
-	GUIFW.BLOCKINGRECT = {
+	RENDER.shapes.BLOCKINGRECT = {
 		draw = drawblockingrectangle,
 		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[2]),	-- blocking rectangle
 		vAttr = 2,
 		attr = cnvobj.viewOptions.visualProp[2]
 	}
-	GUIFW.FILLEDRECT = {
+	RENDER.shapes.FILLEDRECT = {
 		draw = drawfilled,
 		visualAttr = GUIFW.getFilledObjAttrFunc(cnvobj.viewOptions.visualProp[3]),	-- filled object
 		vAttr = 3,

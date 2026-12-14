@@ -44,6 +44,7 @@ local tostring = tostring
 local GUIFW = require("lua-gl.guifw")
 local C = require("lua-gl.constants")
 local events = require("lua-gl.events")
+local RENDER = require("lua-gl.render")
 local objects = require("lua-gl.objects")
 local ports = require("lua-gl.ports")
 local conn = require("lua-gl.connector")
@@ -93,7 +94,12 @@ local function initShapes(cnvobj)
 	LINE.init(cnvobj)
 	ELLIPSE.init(cnvobj)
 	TEXT.init(cnvobj)
-	GUIFW.init(cnvobj)
+	-- All the backend independent constants that can be used to generate the attribute setting functions
+	local t = {}
+	for k,v in pairs(C) do
+		t[k] = v
+	end
+	cnvobj.viewOptions.constants = t
 end
 
 -- Returns the visual attribute structure with the visual attribute function
@@ -118,8 +124,8 @@ local function getVisualAttr(cnvobj,item)
 			vattrTab = GUIFW[item.shape]
 		else
 			-- This must be a segment or connector
-			vattr = GUIFW.CONN.attr
-			vattrTab = GUIFW.CONN
+			vattr = RENDER.shapes.CONN.attr
+			vattrTab = RENDER.shapes.CONN
 		end
 	end
 	return vattr,vattrTab,cnvobj.attributes.visualAttr[item]
@@ -1437,7 +1443,9 @@ objFuncs = {
 		return true
 	end,	-- erase ends
 	
-	refresh = GUIFW.update,
+	refresh = function(cnvobj)
+		GUIFW.redraw(cnvobj)
+	end,
 
 
 	---- CONNECTORS---------
@@ -1480,12 +1488,12 @@ objFuncs = {
 	getTextAttrFunc = GUIFW.getTextAttrFunc,
 	getNonFilledObjAttrFunc = GUIFW.getNonFilledObjAttrFunc,
 	getFilledObjAttrFunc = GUIFW.getFilledObjAttrFunc,
-	sCoor2dCoor = GUIFW.sCoor2dCoor,
-	dCoor2sCoor = GUIFW.dCoor2sCoor,
+	sCoor2dCoor = RENDER.sCoor2dCoor,
+	dCoor2sCoor = RENDER.dCoor2sCoor,
 	setMouseOnCanvas = GUIFW.setMouseOnCanvas,
 	getMouseOnCanvas = GUIFW.getMouseOnCanvas,
-	viewportPara = GUIFW.viewportPara,
-	doprint = GUIFW.doprint,
+	viewportPara = RENDER.viewportPara,
+	doprint = RENDER.doprint,
 	fontPt2Pixel = GUIFW.fontPt2Pixel,
 	isctrl = events.isctrl,
 	isshift = events.isshift,
@@ -1639,10 +1647,10 @@ new = function(para)
 			cnvobj.width = width
 			cnvobj.height = height
 			cnvobj:processHooks("RESIZED",{width,height})
-			GUIFW.render(cnvobj)
+			GUIFW.redraw(cnvobj)
 		end,
-		paint = function()
-			GUIFW.render(cnvobj)
+		paint = function(ctx)
+			RENDER.render(cnvobj,ctx)
 		end
 	})
 

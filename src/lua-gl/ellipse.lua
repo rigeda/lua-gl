@@ -3,6 +3,7 @@
 
 local coorc = require("lua-gl.CoordinateCalc")
 local GUIFW = require("lua-gl.guifw")
+local RENDER = require("lua-gl.render")
 local OBJ = require("lua-gl.objects")
 local abs = math.abs
 local floor = math.floor
@@ -23,43 +24,37 @@ else
 	_ENV = M		-- Lua 5.2+
 end
 
-local function drawfilled(cnvobj,cnv,x,y,obj,zoom,xm,ym)
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	--local x1,x2,y1,y2 = x[1],x[2],y[1],y[2]
-	cnv:Sector(floor((x2 + x1) / 2), floor((y2 + y1) / 2), abs(x2 - x1), abs(y2 - y1), 0, 360)
+local function drawfilled(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	RENDER.sector(ctx,x[1],y[1],x[2],y[2])
 	return true
 end
 
-local function drawhollow(cnvobj,cnv,x,y,obj,zoom,xm,ym)
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	--local x1,x2,y1,y2 = x[1],x[2],y[1],y[2]
-	cnv:Arc(floor((x2 + x1) / 2), floor((y2 + y1) / 2), abs(x2 - x1), abs(y2 - y1), 0, 360)
+local function drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	RENDER.arc(ctx,x[1],y[1],x[2],y[2])
 	return true
 end
 
-local function drawhollowarc(cnvobj,cnv,x,y,obj,zoom,xm,ym)
+-- Function to return the arc angles in degrees. The 3rd and 4th coordinates give the directions of the arc start and end from the center
+local function arcAngles(x,y)
+	local xc,yc = (x[1]+x[2])/2,(y[1]+y[2])/2
+	return atan(y[3]-yc,x[3]-xc)*rad2deg, atan(y[4]-yc,x[4]-xc)*rad2deg
+end
+
+local function drawhollowarc(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	if #x < 4 then
-		return drawhollow(cnvobj,cnv,x,y,obj,zoom,xm,ym)
+		return drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	end
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	local x3,x4,y3,y4 = floor((x[3]-xm)/zoom),floor((x[4]-xm)/zoom),floor((y[3]-ym)/zoom),floor((y[4]-ym)/zoom)
-	--local x1,x2,y1,y2 = x[1],x[2],y[1],y[2]
-	local a1 = atan(y3-floor((y2 + y1) / 2),x3-floor((x2 + x1) / 2))
-	local a2 = atan(y4-floor((y2 + y1) / 2),x4-floor((x2 + x1) / 2))
-	cnv:Arc(floor((x2 + x1) / 2), floor((y2 + y1) / 2), abs(x2 - x1), abs(y2 - y1), a1*rad2deg, a2*rad2deg)
+	local a1,a2 = arcAngles(x,y)
+	RENDER.arc(ctx,x[1],y[1],x[2],y[2],a1,a2)
 	return true
 end
 
-local function drawfilledarc(cnvobj,cnv,x,y,obj,zoom,xm,ym)
+local function drawfilledarc(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	if #x < 4 then
-		return drawfilled(cnvobj,cnv,x,y,obj,zoom,xm,ym)
+		return drawfilled(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	end
-	local x1,x2,y1,y2 = floor((x[1]-xm)/zoom),floor((x[2]-xm)/zoom),floor((y[1]-ym)/zoom),floor((y[2]-ym)/zoom)
-	local x3,x4,y3,y4 = floor((x[3]-xm)/zoom),floor((x[4]-xm)/zoom),floor((y[3]-ym)/zoom),floor((y[4]-ym)/zoom)
-	--local x1,x2,y1,y2 = x[1],x[2],y[1],y[2]
-	local a1 = atan(y3-floor((y2 + y1) / 2),x3-floor((x2 + x1) / 2))
-	local a2 = atan(y4-floor((y2 + y1) / 2),x4-floor((x2 + x1) / 2))
-	cnv:Sector(floor((x2 + x1) / 2), floor((y2 + y1) / 2), abs(x2 - x1), abs(y2 - y1), a1*rad2deg, a2*rad2deg)
+	local a1,a2 = arcAngles(x,y)
+	RENDER.sector(ctx,x[1],y[1],x[2],y[2],a1,a2)
 	return true
 end
 
@@ -526,25 +521,25 @@ end
 
 function init(cnvobj)
 	-- Register drawing functions
-	GUIFW.ELLIPSE = {
+	RENDER.shapes.ELLIPSE = {
 		draw = drawhollow,
 		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[1]),	-- non filled object
 		vAttr = 1,
 		attr = cnvobj.viewOptions.visualProp[1]
 	}
-	GUIFW.FILLEDELLIPSE = {
+	RENDER.shapes.FILLEDELLIPSE = {
 		draw = drawfilled,
 		visualAttr = GUIFW.getFilledObjAttrFunc(cnvobj.viewOptions.visualProp[3]),	-- filled object
 		vAttr = 3,
 		attr = cnvobj.viewOptions.visualProp[3]
 	}
-	GUIFW.ARC = {
+	RENDER.shapes.ARC = {
 		draw = drawhollowarc,
 		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[1]),	-- non filled object
 		vAttr = 1,
 		attr = cnvobj.viewOptions.visualProp[1]
 	}
-	GUIFW.FILLEDARC = {
+	RENDER.shapes.FILLEDARC = {
 		draw = drawfilledarc,
 		visualAttr = GUIFW.getFilledObjAttrFunc(cnvobj.viewOptions.visualProp[3]),	-- filled object
 		vAttr = 3,

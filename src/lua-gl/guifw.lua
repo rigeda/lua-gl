@@ -1,12 +1,42 @@
--- Module containing all graphical and user interface manipulation functions for IUP and CD library.
--- This module aims to abstract away the underlying framework of IUP and CD libraries
+-- Graphical backend of lua-gl for the IUP and CD libraries.
+-- This is the only module of lua-gl that uses the GUI framework. To port lua-gl to another framework write another module
+-- with the same functions (the backend interface below).
+--[[ BACKEND INTERFACE
+Canvas and events
+	newCanvas(cnvobj,width,height,callbacks)	Create the canvas element in cnvobj.cnv and send its events to the callbacks
+	getCanvasSize(cnvobj) -> width,height		Canvas size in pixels
+	redraw(cnvobj)								Draw the canvas now (calls the paint callback with the screen drawing context)
+	getMouseOnCanvas(cnvobj) -> x,y				Mouse position in canvas coordinates
+	setMouseOnCanvas(cnvobj,x,y)				Put the mouse pointer at the canvas coordinates
+	Canvas coordinates are pixels with the origin at the top left and y increasing downwards.
+
+Drawing context (ctx)
+	A table created by the backend that represents a surface to draw on (the canvas or a printer page). The engine stores its
+	view parameters in ctx.xm, ctx.ym and ctx.zoom; the backend's own fields must not use those names.
+	All drawing functions take view coordinates: pixels with the origin at the bottom left and y increasing upwards.
+	beginDraw(ctx,bgColor)						Start drawing: clear to the {R,G,B} background color
+	endDraw(ctx)								Finish drawing (show the result)
+	getContextSize(ctx) -> w,h,wmm,hmm			Size in pixels and in millimeters
+	line(ctx,x1,y1,x2,y2)
+	rect(ctx,x1,y1,x2,y2)						Rectangle outline, opposite corners
+	box(ctx,x1,y1,x2,y2)						Filled rectangle, opposite corners
+	arc(ctx,xc,yc,w,h,a1,a2)					Elliptic arc, center, width, height, angles in degrees counter clockwise from the x axis
+	sector(ctx,xc,yc,w,h,a1,a2)					Filled elliptic sector
+	text(ctx,x,y,str)
+	printDrawing(cnvobj,name,drawFunc) -> boolean	Get a printer page context from the user and call drawFunc(ctx) to draw on it
+
+Visual attributes (see the functions for the attribute tables, all values are lua-gl.constants)
+	getNonFilledObjAttrFunc(attr) -> function(ctx,zoom)	Sets the line attributes
+	getFilledObjAttrFunc(attr) -> function(ctx,zoom)	Sets the fill attributes
+	getTextAttrFunc(attr) -> function(ctx,zoom)			Sets the text attributes
+	textBounds(cnvobj,attrFunc,x,y,str) -> {x1,y1,...,x4,y4}	Corners of the text box at zoom 1 with the text attributes set by attrFunc
+	fontPt2Pixel(cnvobj,points) -> pixels				Font size conversion for the screen
+]]
 
 require("iuplua")
-require("iupluaimglib")
 require("cdlua")
 require("iupluacd")
 
-local coorc = require("lua-gl.CoordinateCalc")
 local C = require("lua-gl.constants")
 local band = require("bit").band
 
@@ -14,13 +44,9 @@ local iup = iup
 local cd = cd
 
 local type = type
-local pairs = pairs
 local floor = math.floor
-local abs = math.abs
 local tostring = tostring
 local tonumber = tonumber
-
-local print = print
 
 local M = {}
 package.loaded[...] = M
@@ -108,6 +134,10 @@ local function statusTable(status)
 	}
 end
 
+--------------------------------------------------------------------------------------------------------------
+-- CANVAS AND EVENTS
+--------------------------------------------------------------------------------------------------------------
+
 -- Function to create the canvas element and connect its events to the lua-gl engine
 -- The canvas is stored in cnvobj.cnv. The host application places it in its user interface.
 -- width,height is the initial size of the canvas in pixels
@@ -117,7 +147,7 @@ end
 	button = function(button,pressed,x,y,status),	-- mouse button press (pressed=1) or release (pressed=0). button is a lua-gl button constant.
 	motion = function(x,y,status),					-- mouse motion
 	resize = function(width,height),				-- canvas size changed
-	paint = function(),								-- canvas needs to be drawn
+	paint = function(ctx),							-- canvas needs to be drawn on the drawing context ctx
 }
 x,y are the canvas coordinates. status is a table with boolean keys shift, ctrl, alt, sys, double, button1, button2, button3
 ]]
@@ -125,14 +155,18 @@ function newCanvas(cnvobj,width,height,callbacks)
 	local cnv = iup.canvas{BORDER="NO"}
 	cnv.rastersize = tostring(width).."x"..tostring(height)
 	cnvobj.cnv = cnv
+	cnvobj.paint = callbacks.paint	-- used by redraw
 
 	function cnv:map_cb()
+		-- Double buffered CD canvas. It is the drawing context of the screen.
 		cnvobj.cdbCanvas = cd.CreateCanvas(cd.IUPDBUFFER,cnv)
+		cnvobj.screenCtx = {canvas = cnvobj.cdbCanvas}
 	end
 
 	function cnv:unmap_cb()
 		cnvobj.cdbCanvas:Kill()
 		cnvobj.cdbCanvas = nil
+		cnvobj.screenCtx = nil
 	end
 
 	function cnv:resize_cb(w,h)
@@ -140,7 +174,7 @@ function newCanvas(cnvobj,width,height,callbacks)
 	end
 
 	function cnv:action()
-		callbacks.paint()
+		redraw(cnvobj)
 	end
 
 	function cnv:button_cb(button,pressed,x,y,status)
@@ -163,78 +197,92 @@ function getCanvasSize(cnvobj)
 	return tonumber(w),tonumber(h)
 end
 
--- Function to return the mouse position on the canvas. The returned coordinates are the same that would have been returned on the 
--- motion_cb or button_cb callback functions
+-- Function to draw the canvas now. Nothing is drawn while the canvas is not shown yet.
+function redraw(cnvobj)
+	if cnvobj.screenCtx then
+		cnvobj.paint(cnvobj.screenCtx)
+	end
+end
+
+-- Function to return the mouse position on the canvas in canvas coordinates (the same as the mouse events give)
 function getMouseOnCanvas(cnvobj)
 	local gx,gy = iup.GetGlobal("CURSORPOS"):match("^(-?%d%d*)x(-?%d%d*)$")
-	--print("CURSOR POSITION: ",gx,gy)
 	local sx,sy = cnvobj.cnv.SCREENPOSITION:match("^(-?%d%d*),(-?%d%d*)$")
 	return gx-sx,gy-sy
 end
 
--- Function to put the mouse curson on the canvas on the given coordinates.
--- The coordinates x,y should be the coordinates on the canvas equivalent to the ones returned in the motion_cb and button_cb callbacks
+-- Function to put the mouse pointer on the canvas at the given canvas coordinates
 function setMouseOnCanvas(cnvobj,x,y)
 	local sx,sy = cnvobj.cnv.SCREENPOSITION:match("^(-?%d%d*),(-?%d%d*)$")
 	iup.SetGlobal("CURSORPOS",tostring(sx+x).."x"..tostring(sy+y))
 	return true
 end
 
--- Function to convert the button_cb/motion_cb returned coordinates to database coordinates
-function sCoor2dCoor(cnvobj,x,y)
-	y = cnvobj.cdbCanvas:UpdateYAxis(y)
-	local vp = cnvobj.viewPort
-	local xm = vp.xmin
-	local ym = vp.ymin
-	local zoom = (vp.xmax-xm+1)/(cnvobj.width)
-	y = floor(y*zoom+ym)
-	x = floor(x*zoom+xm)
-	return x,y
+--------------------------------------------------------------------------------------------------------------
+-- DRAWING. The CD coordinates have the origin at the bottom left like the view coordinates, so no conversion is needed.
+--------------------------------------------------------------------------------------------------------------
+
+function beginDraw(ctx,bgColor)
+	local canvas = ctx.canvas
+	canvas:Activate()
+	canvas:Background(cd.EncodeColor(bgColor[1],bgColor[2],bgColor[3]))
+	canvas:Clear()
 end
 
--- Function to convert the database coordinate to the canvas on screen coordinate
-function dCoor2sCoor(cnvobj,x,y)
-	local vp = cnvobj.viewPort
-	local xm = vp.xmin
-	local ym = vp.ymin
-	local zoom = (vp.xmax-xm+1)/(cnvobj.width)
-	x = floor((x-xm)/zoom)
-	y = floor((y-ym)/zoom)
-	y = cnvobj.cdbCanvas:UpdateYAxis(y)
-	return x,y
+function endDraw(ctx)
+	ctx.canvas:Flush()
 end
 
--- Function to decode the viewport and provide the xmin,xmax,ymin,ymax and zoom parameters
--- viewport has 3 parameters in it:
--- xmin - minimum x coordinate in viewport
--- xmax - maximum x coordinate in viewport
--- ymin - minimum y coordinate in viewport
-function viewportPara(cnvobj,vp)
-	local xm = vp.xmin
-	local ym = vp.ymin
-	local xmax = vp.xmax
-	local zoom = (xmax-xm+1)/(cnvobj.width)
-	local ymax = floor(zoom*cnvobj.height+ym-1)	
-	return xm,xmax,ym,ymax,zoom
+function getContextSize(ctx)
+	return ctx.canvas:GetSize()
 end
 
--- Set of functions to setup attributes of something that is being drawn. Each function returns a closure (function with associated up values). The rendering loop just calls the function before drawing it
---[[
-There are 6 types of items for which attributes need to be set:
-		- Non filled object		(1)
-		- Blocking rectangle	(2)	-- attribute set using getNonFilledObjAttrFunc function
-		- Filled object			(3)
-		- Normal Connector		(4)	-- attribute set using getNonFilledObjAttrFunc function
-		- Jumping Connector		(5)	-- attribute set using getNonFilledObjAttrFunc function
-		- Text					(6)	-- attribute set using getTextAttrFunc function
-	So there are 2 functions below:
-]]
+function line(ctx,x1,y1,x2,y2)
+	ctx.canvas:Line(x1,y1,x2,y2)
+end
+
+function rect(ctx,x1,y1,x2,y2)
+	ctx.canvas:Rect(x1,x2,y1,y2)
+end
+
+function box(ctx,x1,y1,x2,y2)
+	ctx.canvas:Box(x1,x2,y1,y2)
+end
+
+function arc(ctx,xc,yc,w,h,a1,a2)
+	ctx.canvas:Arc(xc,yc,w,h,a1,a2)
+end
+
+function sector(ctx,xc,yc,w,h,a1,a2)
+	ctx.canvas:Sector(xc,yc,w,h,a1,a2)
+end
+
+function text(ctx,x,y,str)
+	ctx.canvas:Text(x,y,str)
+end
+
+-- Function to print. Shows the printer dialog and calls drawFunc(ctx) with the page drawing context
+function printDrawing(cnvobj,name,drawFunc)
+	local cdpr = cd.CreateCanvas(cd.PRINTER,name.." -d")
+	if not cdpr then
+		return false
+	end
+	drawFunc({canvas = cdpr})
+	cdpr:Kill()
+	return true
+end
+
+--------------------------------------------------------------------------------------------------------------
+-- VISUAL ATTRIBUTES
+-- Each function returns a closure that sets the attributes on a drawing context. The rendering loop calls it before
+-- drawing the item. zoom is the number of database units per pixel, sizes given in pixels are divided by it.
+--------------------------------------------------------------------------------------------------------------
 
 -- Function to return closure for setting the attributes for text
 --[[ Attributes to set are (given a table (attr) with all these keys and attributes)
 * Draw color(color)	- Table with RGB e.g. {127,230,111}
 * Typeface (typeface) - String containing the name of the font. If cross platform consistency is desired use "Courier", "Times" or "Helvetica".
-* Style (style) - should be a combination of BOLD, ITALIC, PLAIN, UNDERLINE, STRIKEOUT
+* Style (style) - PLAIN or a sum of BOLD, ITALIC, UNDERLINE, STRIKEOUT
 * Size (size) - should be a number representing the size in pixels (not points as displayed in applications)
 * Alignment (align) - should be one of NORTH, SOUTH, EAST, WEST, NORTH_EAST, NORTH_WEST, SOUTH_EAST, SOUTH_WEST, CENTER, BASE_LEFT, BASE_CENTER, or BASE_RIGHT
 * Orientation (orient) - angle in degrees
@@ -246,35 +294,35 @@ function getTextAttrFunc(attr)
 	local align = cdmap[attr.align]
 	local orient = attr.orient
 	local color = cd.EncodeColor(attr.color[1],attr.color[2],attr.color[3])
-	
-	return function(canvas,zoom)
-		-- Set the font typeface, style and size
+
+	return function(ctx,zoom)
+		local canvas = ctx.canvas
+		-- Set the font typeface, style and size (negative size is in pixels)
 		canvas:Font(typeface,style,-1*floor(size/zoom))
-		-- Set the text alignment
 		canvas:TextAlignment(align)
-		-- Set the text orientation
 		canvas:TextOrientation(orient)
-		-- Set the color of the text
 		canvas:SetForeground(color)
-	end	
+	end
 end
 
--- Function to get the font properties
-function getFont(cnv)
-	return cnv:GetFont()
+-- Function to return the corners of the text box (array of 8 numbers x1,y1,...x4,y4) when the text is placed at x,y
+-- The text attributes are set by calling attrFunc at zoom 1, so the result is in database units.
+function textBounds(cnvobj,attrFunc,x,y,str)
+	local ctx = cnvobj.screenCtx
+	attrFunc(ctx,1)
+	return ctx.canvas:GetTextBounds(x,y,str)
 end
 
--- Function to convert the font size in points to pixels
-function fontPt2Pixel(cnvobj,points,canvas)
-	canvas = canvas or cnvobj.cdbCanvas
-	local width,height,widthmm,heightmm = canvas:GetSize()
+-- Function to convert the font size in points to pixels on the screen
+function fontPt2Pixel(cnvobj,points)
+	local width,height,widthmm,heightmm = cnvobj.cdbCanvas:GetSize()
 	return floor(width/widthmm*(points/cd.MM2PT)+0.5)
 end
 
 -- Function to return closure for setting attributes for non filled objects
 --[[ Attributes to set are: (given a table (attr) with all these keys and attributes)
 * Draw color(color)	- Table with RGB e.g. {127,230,111}
-* Line Style(style)	- string or a table. String should be one of CONTINUOUS, DASHED, DOTTED, DASH_DOT, DASH_DOT_DOT. FOr table it should be array of integers specifying line length in pixels and then space length in pixels. Pattern repeats
+* Line Style(style)	- string or a table. String should be one of CONTINUOUS, DASHED, DOTTED, DASH_DOT, DASH_DOT_DOT. A table should be an array of integers giving a dash length in pixels and then a gap length in pixels. The pattern repeats
 * Line width(width) - number for width in pixels
 * Line Join style(join) - should be one of the constants MITER, BEVEL, ROUND
 * Line Cap style (cap) - should be one of the constants CAPFLAT, CAPROUND, CAPSQUARE
@@ -286,31 +334,23 @@ function getNonFilledObjAttrFunc(attr)
 	local join = cdmap[attr.join]
 	local cap = cdmap[attr.cap]
 
-	-- Function to set the attributes when the line style is a number
-	local function nfoaNUM(canvas,zoom)
-		-- Set the foreground color
+	-- Function to set the attributes when the line style is a constant
+	local function nfoaNUM(ctx,zoom)
+		local canvas = ctx.canvas
 		canvas:SetForeground(color)
-		-- Set the line style
 		canvas:LineStyle(style)
-		-- Set line width
 		canvas:LineWidth(floor(width/zoom+0.5))
-		-- Set Line Join
 		canvas:LineJoin(join)
-		-- Set Line cap
 		canvas:LineCap(cap)
 	end
-	-- Function to set the attributes when the line style is a table
-	local function nfoaTAB(canvas,zoom)
-		-- Set the foreground color
+	-- Function to set the attributes when the line style is a table of dashes
+	local function nfoaTAB(ctx,zoom)
+		local canvas = ctx.canvas
 		canvas:SetForeground(color)
-		-- Set the line style
 		canvas:LineStyleDashes(style, #style)
-		-- Set line width
 		canvas:LineWidth(floor(width/zoom+0.5))
-		-- Set Line Join
 		canvas:LineJoin(join)
-		-- Set Line cap
-		canvas:LineCap(cap)	
+		canvas:LineCap(cap)
 	end
 	if type(style) == "number" then
 		return nfoaNUM
@@ -319,15 +359,15 @@ function getNonFilledObjAttrFunc(attr)
 	end
 end
 
--- Function to return closure for setting attributes for non filled objects
+-- Function to return closure for setting attributes for filled objects
 --[[
 The attributes to be set are:
 * Fill Color(color)	- Table with RGB e.g. {127,230,111}
-* Background Opacity (bopa) - One of the constants OPAQUE, TRANSPARENT	
+* Background Opacity (bopa) - One of the constants OPAQUE, TRANSPARENT
 * Fill interior style (style) - One of the constants SOLID, HOLLOW, STIPPLE, HATCH, PATTERN
 * Hatch style (hatch) (OPTIONAL) - Needed if style == HATCH. Must be one of the constants HORIZONTAL, VERTICAL, FDIAGONAL, BDIAGONAL, CROSS or DIAGCROSS
-* Stipple style (stipple) (OPTIONAL) - Needed if style = STIPPLE. Should be a  wxh matrix of zeros (0) and ones (1). The zeros are mapped to the background color or are transparent, according to the background opacity attribute. The ones are mapped to the foreground color.
-* Pattern style (pattern) (OPTIONAL) - Needed if style = PATTERN. Should be a wxh color matrix of tables with RGB numbers`
+* Stipple style (stipple) (OPTIONAL) - Needed if style = STIPPLE. Should be a matrix (array of rows, top row first) of zeros (0) and ones (1). The zeros are mapped to the background color or are transparent, according to the background opacity attribute. The ones are mapped to the foreground color.
+* Pattern style (pattern) (OPTIONAL) - Needed if style = PATTERN. Should be a matrix (array of rows, top row first) of {R,G,B} tables
 ]]
 function getFilledObjAttrFunc(attr)
 	local color = cd.EncodeColor(attr.color[1],attr.color[2],attr.color[3])
@@ -335,8 +375,7 @@ function getFilledObjAttrFunc(attr)
 	local style = cdmap[attr.style]
 	local hatch = cdmap[attr.hatch]
 	local stipple,pattern
-	-- The stipple and pattern matrices are given as rows from top to bottom. CD stores them as width x height with
-	-- index 0 at the bottom left
+	-- CD stores the stipple and pattern as width x height with index 0 at the bottom left
 	if attr.style == C.STIPPLE then
 		local h,w = #attr.stipple,#attr.stipple[1]
 		stipple = cd.CreateStipple(w,h)
@@ -358,36 +397,29 @@ function getFilledObjAttrFunc(attr)
 		end
 	end
 
-	local function foaSOHO(canvas)
-		-- Set the foreground color
+	-- Solid or hollow
+	local function foaSOHO(ctx)
+		local canvas = ctx.canvas
 		canvas:SetForeground(color)
-		-- Set the background opacity
 		canvas:BackOpacity(bopa)
-		-- Set interior style
-		canvas:InteriorStyle(style)		
+		canvas:InteriorStyle(style)
 	end
-	local function foaST(canvas)
-		-- Set the foreground color
-		canvas:SetForeground(color)		
-		-- Set the background opacity
+	local function foaST(ctx)
+		local canvas = ctx.canvas
+		canvas:SetForeground(color)
 		canvas:BackOpacity(bopa)
-		-- Set the stipple
-		canvas:Stipple(stipple)		
+		canvas:Stipple(stipple)
 	end
-	local function foaHA(canvas)
-		-- Set the foreground color
-		canvas:SetForeground(color)		
-		-- Set the background opacity
+	local function foaHA(ctx)
+		local canvas = ctx.canvas
+		canvas:SetForeground(color)
 		canvas:BackOpacity(bopa)
-		-- Set the hatch style
 		canvas:Hatch(hatch)
 	end
-	local function foaPA(canvas)
-		-- Set the foreground color
-		canvas:SetForeground(color)		
-		-- Set the background opacity
+	local function foaPA(ctx)
+		local canvas = ctx.canvas
+		canvas:SetForeground(color)
 		canvas:BackOpacity(bopa)
-		-- Set the pattern style
 		canvas:Pattern(pattern)
 	end
 
@@ -400,298 +432,4 @@ function getFilledObjAttrFunc(attr)
 	else
 		return foaSOHO
 	end
-	
-end
-
--- to draw grid
--- One experiment was to draw the grid using a stipple but was told there is no guaranteed way to align the stipple pattern to
--- known canvas coordinates so always drawing the grid manually
-local function drawGrid(cnv,cnvobj,bColore,br,bg,bb,xmin,xmax,ymin,ymax,zoom)
-	--print("DRAWGRID!")
-    --local w,h = cnvobj.width, cnvobj.height
-	local w,h = cnv:GetSize()
-    local x,y
-    local grid_x = cnvobj.grid.grid_x
-    local grid_y = cnvobj.grid.grid_y
-	
-	if cnvobj.viewOptions.gridMode == 1 then
-		--print("Set dotted grid!")
-		cnv:SetForeground(cd.EncodeColor(255-br,255-bg,255-bb))	-- Bitwise NOT of the background color
-		--cnv:LineStyleDashes({1,grid_x-1},2)
-		-- Set the new custom line style
-		cnv:LineStyle(cd.CONTINUOUS)
-		cnv:LineWidth(1)
-		cnv:LineJoin(cd.MITER)
-		cnv:LineCap(cd.CAPFLAT)
-		local yi,yf = floor(ymin/grid_y)*grid_y,ymax
-		local mult = 1
-		while floor(mult*grid_y/zoom) < 5 do
-			mult = mult + 1
-		end
-		local yp = floor((yi-ymin)/zoom)
-		cnv:Line(0,yp,w,yp)
-		for y=yi+mult*grid_y, yf, mult*grid_y do
-			yp = floor((y-ymin)/zoom)
-			cnv:Line(0,yp,w,yp)
-		end
-		-- Now draw the background rectangles
-		cnv:SetForeground(bColore)
-		cnv:BackOpacity(cd.OPAQUE)
-		cnv:InteriorStyle(cd.SOLID)	
-		local xi,xf = floor(xmin/grid_x)*grid_x,xmax
-		local xp = floor((xi-xmin)/zoom)
-		mult = 1
-		while floor(mult*grid_x/zoom) < 5 do
-			mult = mult + 1
-		end
-		local fac =mult* grid_x-xmin
-		cnv:Box(xp+1,floor((xi+fac)/zoom)-1,0,h)
-		for x = xi+mult*grid_x,xf,mult*grid_x do
-			xp = floor((x-xmin)/zoom)
-			cnv:Box(xp+1, floor((x+fac)/zoom)-1, 0, h)
-		end
-	else
-		cnv:SetForeground(cd.EncodeColor(255-br,255-bg,255-bb))	-- Bitwise NOT of the background color
-		cnv:LineStyle(cd.CONTINUOUS)
-		cnv:LineWidth(1)
-		cnv:LineJoin(cd.MITER)
-		cnv:LineCap(cd.CAPFLAT)
-		--first for loop to draw horizontal line
-		local yi,yf = floor(ymin/grid_y)*grid_y,ymax
-		local mult = 1
-		while floor(mult*grid_y/zoom) < 5 do
-			mult = mult + 1
-		end
-		local yp = floor((yi-ymin)/zoom)
-		cnv:Line(0,yp,w,yp)
-		for y=yi+mult*grid_y, yf, mult*grid_y do
-			yp = floor((y-ymin)/zoom)
-			cnv:Line(0,yp,w,yp)
-		end
-		-- for loop used to draw vertical line
-		local xi,xf = floor(xmin/grid_x)*grid_x,xmax
-		local xp = floor((xi-xmin)/zoom)
-		mult = 1
-		while floor(mult*grid_x/zoom) < 5 do
-			mult = mult + 1
-		end
-		local fac =mult* grid_x-xmin
-		cnv:Line(xp,0,xp,h)
-		for x = xi+mult*grid_x,xf,mult*grid_x do
-			xp = floor((x-xmin)/zoom)
-			cnv:Line(xp,0,xp,h)
-		end
-	end
-end
-
-function  render(cnvobj,cd_bcanvas, vp, showGrid)
-	cd_bcanvas = cd_bcanvas or cnvobj.cdbCanvas
-	local attr = cnvobj.attributes
-	local vOptions = cnvobj.viewOptions
-	local jdx = vOptions.junction.dx
-	local jdy = vOptions.junction.dy
-	local jshape = vOptions.junction.shape
-	local bColor = vOptions.backgroundColor
-	local bColore = cd.EncodeColor(bColor[1], bColor[2], bColor[3])
-
-	cd_bcanvas:Activate()
-	cd_bcanvas:Background(bColore)
-	cd_bcanvas:Clear()
-	
-	local width,height = cd_bcanvas:GetSize()
-	
-	vp = vp or cnvobj.viewPort
-	local xm = vp.xmin
-	local ym = vp.ymin
-	local xmax = vp.xmax
-	local zoom = (xmax-xm+1)/(width)
-	local ymax = floor(zoom*height+ym-1)
-	
-	if (type(showGrid) == "boolean" and showGrid) or (type(showGrid) ~= "boolean" and cnvobj.viewOptions.gridVisibility) then
-		drawGrid(cd_bcanvas,cnvobj,bColore,bColor[1], bColor[2], bColor[3],xm,xmax,ym,ymax,zoom)
-	end
-	-- Now loop through the order array to draw every element in order
-	local vAttr = -1		-- Special case number which forces the run of the next visual attributes run
-	local shape,cshape
-	local order = cnvobj.drawn.order
-	local x1,y1,x2,y2
-	local item
-	local segs
-	local juncs
-	local s
-	for i = 1,#order do
-		item = order[i].item
-		if order[i].type == "object" then
-			-- This is an object
-			--cd_bcanvas:SetForeground(cd.EncodeColor(0, 162, 232))
-			-- Run the visual attributes
-			shape = attr.visualAttr[item] or M[item.shape]	-- validity is not checked for the registered shape structure
-			if vAttr == -1 or vAttr ~= shape.vAttr then
-				vAttr = shape.vAttr
-				shape.visualAttr(cd_bcanvas,zoom)
-			end
-			x1,y1 = item.x,item.y
-			--[[
-			y2 = {}
-			for j = 1,#y1 do
-				y2[j] = cnvobj.height - y1[j]
-			end
-			]]
-			
-			M[item.shape].draw(cnvobj,cd_bcanvas,x1,y1,item,zoom,xm,ym)
-		else
-			-- This is a connector
-			--cd_bcanvas:SetForeground(cd.EncodeColor(255, 128, 0))
-			cshape = attr.visualAttr[item] or M.CONN
-			if vAttr == -1 or vAttr ~= cshape.vAttr then
-				vAttr = cshape.vAttr
-				cshape.visualAttr(cd_bcanvas,zoom)
-			end
-			segs = item.segments
-			for j = 1,#segs do
-				s = segs[j]
-				shape = attr.visualAttr[s] or M.CONN
-				if vAttr == -1 or vAttr ~= shape.vAttr then
-					vAttr = shape.vAttr
-					shape.visualAttr(cd_bcanvas,zoom)
-				end
-				x1,y1,x2,y2 = s.start_x,s.start_y,s.end_x,s.end_y
-				--y1 = cnvobj.height - y1
-				--y2 = cnvobj.height - y2
-				M.CONN.draw(cnvobj,cd_bcanvas,x1,y1,x2,y2,zoom,xm,ym)
-			end
-			-- Draw the junctions
-			if jdx~=0 and jdy~=0 then
-				if vAttr == -1 or vAttr ~= cshape.vAttr then
-					vAttr = cshape.vAttr
-					cshape.visualAttr(cd_bcanvas,zoom)
-				end
-				cd_bcanvas:InteriorStyle(cd.SOLID)	-- This doesn't effect the current vAttr because connector attribute is for non filled object		
-				juncs = item.junction
-				for j = 1,#juncs do
-					x1,y1 = {juncs[j].x-jdx,juncs[j].x+jdx},{juncs[j].y-jdy,juncs[j].y+jdy}
-					--y1[1] = cnvobj.height - y1[1]
-					--y1[2] = cnvobj.height - y1[2]
-					M.FILLEDELLIPSE.draw(cnvobj,cd_bcanvas,x1,y1,item,zoom,xm,ym)
-				end
-			end
-		end
-	end
-	cd_bcanvas:Flush()
-end
-
-function update(cnvobj)
-	render(cnvobj)
-end
-
--- The margins are provided in mm
-function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
-	name = name or "Lua-GL drawing"
-	-- Figure out the maximum extremes
-	local xmin,xmax,ymin,ymax
-	local order = cnvobj.drawn.order
-	if #order == 0 then return false end
-	xmin,ymin = order[1].item.x[1],order[1].item.y[1]
-	xmax,ymax = xmin,ymin
-	for i = 1,#order do
-		if order[i].type == "object" then
-			local x,y = order[i].item.x,order[i].item.y
-			for j = 1,#x do
-				if x[j] < xmin then
-					xmin = x[j]
-				end
-				if x[j] > xmax then
-					xmax = x[j]
-				end
-				if y[j] < ymin then
-					ymin = y[j]
-				end
-				if y[j] > ymax then
-					ymax = y[j]
-				end
-			end
-		elseif order[i].type == "connector" then
-			local segs = order[i].item.segments
-			for j = 1,#segs do
-				if segs[j].start_x < xmin then
-					xmin = segs[j].start_x
-				end
-				if segs[j].start_x > xmax then
-					xmax = segs[j].start_x
-				end
-				if segs[j].end_x < xmin then
-					xmin = segs[j].end_x
-				end
-				if segs[j].end_x > xmax then
-					xmax = segs[j].end_x
-				end
-				if segs[j].start_y < ymin then
-					ymin = segs[j].start_y
-				end
-				if segs[j].start_y > ymax then
-					ymax = segs[j].start_y
-				end
-				if segs[j].end_y < ymin then
-					ymin = segs[j].end_y
-				end
-				if segs[j].end_y > ymax then
-					ymax = segs[j].end_y
-				end
-			end
-		end
-	end
-	local cdpr = cd.CreateCanvas(cd.PRINTER,name.." -d")
-	if not cdpr then
-		--print("Could not get the print canvas")
-		return false
-	end
-	local w,h,wm,hm = cdpr:GetSize()
-	local mL = floor(w/wm*marginLeft+0.5)
-	local mR = floor(w/wm*marginRight+0.5)
-	local mU = floor(h/hm*marginUp+0.5)
-	local mD = floor(h/hm*marginDown+0.5)
-	
-	local dx = xmax-xmin+1
-	local dy = ymax-ymin+1
-	
-	if dy/dx>(h-mU-mD)/(w-mL-mR) then
-		-- y dimension is more so set xmax so that whole y is visible
-		-- y direction fits
-		ymin = ymin - floor(dy/(h-mD-mU)*mD+0.5)
-		--ymax = ymax + mU
-		local mLN = floor((w-(h-mU-mD)/dy*dx)/2)
-		if mLN < mL then
-			xmin = xmin - floor(dy/(h-mD-mU)*mL+0.5)
-			xmax = xmax + floor(dy/(h-mD-mU)*(w-mL)+0.5)-dx
-		else
-			xmin = xmin - floor(dy/(h-mD-mU)*mLN+0.5)
-			xmax = xmax + floor(dy/(h-mD-mU)*(w-mLN)+0.5)-dx
-		end
-	else
-		-- x direction fits
-		xmin = xmin - floor(dx/(w-mL-mR)*mL+0.5)
-		xmax = xmax + floor(dx/(w-mL-mR)*mR+0.5)
-		local mDN = floor((h-(w-mL-mR)/dx*dy)/2+0.5)
-		if mDN < mD then
-			ymin = ymin - floor(dx/(w-mL-mR)*mD+0.5)
-		else
-			ymin = ymin - floor(dx/(w-mL-mR)*mDN+0.5)
-		end
-	end
-	local vp = {
-		xmin = xmin,
-		xmax = xmax,
-		ymin = ymin
-	}
-	--print(cdpr.rastersize)
-	render(cnvobj,cdpr,vp,false)
-	cdpr:Kill()	
-end
-
-function init(cnvobj)
-	local t = {}
-	for k,v in pairs(C) do
-		t[k] = v
-	end
-	cnvobj.viewOptions.constants = t
 end

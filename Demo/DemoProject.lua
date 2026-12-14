@@ -10,6 +10,7 @@ local comp = require("component")
 local GUI = require("GUIStructures")
 local netobj = require("netobj")
 
+require("iupluaimglib")
 iup.ImageLibOpen()
 iup.SetGlobal("IMAGESTOCKSIZE","32")
 

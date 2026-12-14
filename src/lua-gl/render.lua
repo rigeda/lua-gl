@@ -1,0 +1,355 @@
+-- Module to render the drawing. It is independent of the graphical backend.
+-- It holds the registry of the shape drawing functions, the view transformation (viewport, zoom and the conversion between
+-- canvas and database coordinates), the drawing functions the shapes use, the grid, and the print layout.
+-- The backend (lua-gl.guifw) only provides drawing primitives in view coordinates.
+--[[ COORDINATE SYSTEMS
+* Database coordinates: the coordinates stored in cnvobj.drawn. y increases upwards.
+* View coordinates: pixels on the drawing context, origin at the bottom left, y increases upwards. These are what the
+  backend drawing primitives take.
+* Canvas coordinates: pixels on the canvas, origin at the top left, y increases downwards. These are what the backend gives
+  with the mouse events and getMouseOnCanvas.
+The viewport (cnvobj.viewPort) gives which database coordinates are visible: xmin,ymin is at the bottom left of the canvas and
+xmax at the right edge. The zoom (database units per pixel) follows from xmax and the canvas width.
+]]
+
+local GUIFW = require("lua-gl.guifw")
+local C = require("lua-gl.constants")
+
+local type = type
+local floor = math.floor
+local abs = math.abs
+local huge = math.huge
+local setmetatable = setmetatable
+
+local M = {}
+package.loaded[...] = M
+if setfenv and type(setfenv) == "function" then
+	setfenv(1,M)	-- Lua 5.1
+else
+	_ENV = M		-- Lua 5.2+
+end
+
+--[[ Registry of the drawing information of every shape. The shape modules fill it in their init functions.
+shapes[<shape name>] = {
+	draw = <function>,		-- function(cnvobj,ctx,x,y,obj,zoom,xm,ym) draws the object using the drawing functions below.
+							-- x,y are the coordinate arrays of the object. For the connector entry (CONN) the arguments are (cnvobj,ctx,x1,y1,x2,y2,zoom,xm,ym)
+	visualAttr = <function>,	-- default visual attribute function (from guifw.get*AttrFunc)
+	vAttr = <integer>,		-- index in viewOptions.visualProp of the default attributes
+	attr = <table>			-- the default attributes table
+}
+The key CONN holds the information to draw connector segments.
+]]
+shapes = {}
+
+--------------------------------------------------------------------------------------------------------------
+-- VIEW TRANSFORMATION
+--------------------------------------------------------------------------------------------------------------
+
+-- Function to decode the viewport and provide the xmin,xmax,ymin,ymax and zoom parameters
+-- viewport has 3 parameters in it:
+-- xmin - minimum x coordinate in viewport
+-- xmax - maximum x coordinate in viewport
+-- ymin - minimum y coordinate in viewport
+function viewportPara(cnvobj,vp)
+	local xm = vp.xmin
+	local ym = vp.ymin
+	local xmax = vp.xmax
+	local zoom = (xmax-xm+1)/(cnvobj.width)
+	local ymax = floor(zoom*cnvobj.height+ym-1)
+	return xm,xmax,ym,ymax,zoom
+end
+
+-- Function to convert canvas coordinates (as given by the mouse events) to database coordinates
+function sCoor2dCoor(cnvobj,x,y)
+	y = cnvobj.height - 1 - y	-- View coordinates have y upwards
+	local vp = cnvobj.viewPort
+	local xm = vp.xmin
+	local ym = vp.ymin
+	local zoom = (vp.xmax-xm+1)/(cnvobj.width)
+	y = floor(y*zoom+ym)
+	x = floor(x*zoom+xm)
+	return x,y
+end
+
+-- Function to convert database coordinates to canvas coordinates
+function dCoor2sCoor(cnvobj,x,y)
+	local vp = cnvobj.viewPort
+	local xm = vp.xmin
+	local ym = vp.ymin
+	local zoom = (vp.xmax-xm+1)/(cnvobj.width)
+	x = floor((x-xm)/zoom)
+	y = floor((y-ym)/zoom)
+	y = cnvobj.height - 1 - y
+	return x,y
+end
+
+--------------------------------------------------------------------------------------------------------------
+-- DRAWING FUNCTIONS FOR THE SHAPES (database coordinates)
+-- ctx is the drawing context passed to the shape draw function. render sets ctx.xm, ctx.ym and ctx.zoom.
+--------------------------------------------------------------------------------------------------------------
+
+-- Line from x1,y1 to x2,y2
+function line(ctx,x1,y1,x2,y2)
+	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom
+	GUIFW.line(ctx,floor((x1-xm)/zoom),floor((y1-ym)/zoom),floor((x2-xm)/zoom),floor((y2-ym)/zoom))
+end
+
+-- Rectangle outline with opposite corners x1,y1 and x2,y2
+function rect(ctx,x1,y1,x2,y2)
+	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom
+	GUIFW.rect(ctx,floor((x1-xm)/zoom),floor((y1-ym)/zoom),floor((x2-xm)/zoom),floor((y2-ym)/zoom))
+end
+
+-- Filled rectangle with opposite corners x1,y1 and x2,y2
+function box(ctx,x1,y1,x2,y2)
+	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom
+	GUIFW.box(ctx,floor((x1-xm)/zoom),floor((y1-ym)/zoom),floor((x2-xm)/zoom),floor((y2-ym)/zoom))
+end
+
+-- Function to convert an ellipse bounding rectangle to the view center and size
+local function ellipseView(ctx,x1,y1,x2,y2)
+	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom
+	x1,x2,y1,y2 = floor((x1-xm)/zoom),floor((x2-xm)/zoom),floor((y1-ym)/zoom),floor((y2-ym)/zoom)
+	return floor((x2 + x1) / 2), floor((y2 + y1) / 2), abs(x2 - x1), abs(y2 - y1)
+end
+
+-- Elliptic arc in the bounding rectangle x1,y1 - x2,y2 from angle a1 to a2 (degrees, counter clockwise from the x axis)
+-- Without angles the full ellipse outline is drawn
+function arc(ctx,x1,y1,x2,y2,a1,a2)
+	local xc,yc,w,h = ellipseView(ctx,x1,y1,x2,y2)
+	GUIFW.arc(ctx,xc,yc,w,h,a1 or 0,a2 or 360)
+end
+
+-- Filled elliptic sector in the bounding rectangle x1,y1 - x2,y2 from angle a1 to a2 (degrees, counter clockwise from the x axis)
+-- Without angles the full ellipse is filled
+function sector(ctx,x1,y1,x2,y2,a1,a2)
+	local xc,yc,w,h = ellipseView(ctx,x1,y1,x2,y2)
+	GUIFW.sector(ctx,xc,yc,w,h,a1 or 0,a2 or 360)
+end
+
+-- Text at x,y. The text attributes (font, alignment, orientation) are set by the visual attribute function
+function text(ctx,x,y,str)
+	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom
+	GUIFW.text(ctx,floor((x-xm)/zoom),floor((y-ym)/zoom),str)
+end
+
+--------------------------------------------------------------------------------------------------------------
+-- RENDERING
+--------------------------------------------------------------------------------------------------------------
+
+-- Function to draw the grid. Works in view coordinates.
+-- The grid is never drawn finer than 5 pixels: the spacing is a multiple of the grid size if needed.
+local function drawGrid(ctx,cnvobj,bColor,xmin,xmax,ymin,ymax,zoom)
+	local w,h = GUIFW.getContextSize(ctx)
+	local grid_x = cnvobj.grid.grid_x
+	local grid_y = cnvobj.grid.grid_y
+	-- The grid lines are drawn with the inverse of the background color
+	GUIFW.getNonFilledObjAttrFunc({
+		color = {255-bColor[1],255-bColor[2],255-bColor[3]},
+		style = C.CONTINUOUS,
+		width = 1,
+		join = C.MITER,
+		cap = C.CAPFLAT
+	})(ctx,1)
+	-- Horizontal lines
+	local yi,yf = floor(ymin/grid_y)*grid_y,ymax
+	local mult = 1
+	while floor(mult*grid_y/zoom) < 5 do
+		mult = mult + 1
+	end
+	local yp = floor((yi-ymin)/zoom)
+	GUIFW.line(ctx,0,yp,w,yp)
+	for y=yi+mult*grid_y, yf, mult*grid_y do
+		yp = floor((y-ymin)/zoom)
+		GUIFW.line(ctx,0,yp,w,yp)
+	end
+	local xi,xf = floor(xmin/grid_x)*grid_x,xmax
+	local xp = floor((xi-xmin)/zoom)
+	mult = 1
+	while floor(mult*grid_x/zoom) < 5 do
+		mult = mult + 1
+	end
+	if cnvobj.viewOptions.gridMode == 1 then
+		-- Dotted grid: cover the horizontal lines with background color boxes between the vertical grid positions
+		GUIFW.getFilledObjAttrFunc({
+			color = bColor,
+			bopa = C.OPAQUE,
+			style = C.SOLID
+		})(ctx,1)
+		local fac = mult*grid_x-xmin
+		GUIFW.box(ctx,xp+1,0,floor((xi+fac)/zoom)-1,h)
+		for x = xi+mult*grid_x,xf,mult*grid_x do
+			xp = floor((x-xmin)/zoom)
+			GUIFW.box(ctx,xp+1,0,floor((x+fac)/zoom)-1,h)
+		end
+	else
+		-- Rectangular grid: vertical lines
+		GUIFW.line(ctx,xp,0,xp,h)
+		for x = xi+mult*grid_x,xf,mult*grid_x do
+			xp = floor((x-xmin)/zoom)
+			GUIFW.line(ctx,xp,0,xp,h)
+		end
+	end
+end
+
+-- Filled attribute functions to draw the junctions in the color of the connector, cached per connector attribute table
+local junctionAttr = setmetatable({},{__mode="k"})
+
+local function getJunctionAttr(cshape)
+	local f = junctionAttr[cshape]
+	if not f then
+		f = GUIFW.getFilledObjAttrFunc({
+			color = (cshape.attr or shapes.CONN.attr).color,
+			bopa = C.OPAQUE,
+			style = C.SOLID
+		})
+		junctionAttr[cshape] = f
+	end
+	return f
+end
+
+-- Function to render the drawing on the drawing context ctx (from the backend)
+-- vp is the viewport to render (default is cnvobj.viewPort)
+-- showGrid if a boolean overrides cnvobj.viewOptions.gridVisibility
+function render(cnvobj,ctx,vp,showGrid)
+	local attr = cnvobj.attributes
+	local vOptions = cnvobj.viewOptions
+	local jdx = vOptions.junction.dx
+	local jdy = vOptions.junction.dy
+	local jshape = shapes["FILLED"..vOptions.junction.shape] or shapes[vOptions.junction.shape] or shapes.FILLEDELLIPSE
+	local bColor = vOptions.backgroundColor
+
+	GUIFW.beginDraw(ctx,bColor)
+
+	local width,height = GUIFW.getContextSize(ctx)
+
+	vp = vp or cnvobj.viewPort
+	local xm = vp.xmin
+	local ym = vp.ymin
+	local xmax = vp.xmax
+	local zoom = (xmax-xm+1)/(width)
+	local ymax = floor(zoom*height+ym-1)
+	ctx.xm,ctx.ym,ctx.zoom = xm,ym,zoom
+
+	if (type(showGrid) == "boolean" and showGrid) or (type(showGrid) ~= "boolean" and cnvobj.viewOptions.gridVisibility) then
+		drawGrid(ctx,cnvobj,bColor,xm,xmax,ym,ymax,zoom)
+	end
+	-- Now loop through the order array to draw every element in order
+	local vAttr = -1		-- Special case number which forces the run of the next visual attributes run
+	local shape,cshape
+	local order = cnvobj.drawn.order
+	local item
+	local segs,s
+	local juncs
+	local conn = shapes.CONN
+	for i = 1,#order do
+		item = order[i].item
+		if order[i].type == "object" then
+			-- This is an object
+			-- Run the visual attributes
+			shape = attr.visualAttr[item] or shapes[item.shape]	-- validity is not checked for the registered shape structure
+			if vAttr == -1 or vAttr ~= shape.vAttr then
+				vAttr = shape.vAttr
+				shape.visualAttr(ctx,zoom)
+			end
+			shapes[item.shape].draw(cnvobj,ctx,item.x,item.y,item,zoom,xm,ym)
+		else
+			-- This is a connector
+			cshape = attr.visualAttr[item] or conn
+			if vAttr == -1 or vAttr ~= cshape.vAttr then
+				vAttr = cshape.vAttr
+				cshape.visualAttr(ctx,zoom)
+			end
+			segs = item.segments
+			for j = 1,#segs do
+				s = segs[j]
+				shape = attr.visualAttr[s] or conn
+				if vAttr == -1 or vAttr ~= shape.vAttr then
+					vAttr = shape.vAttr
+					shape.visualAttr(ctx,zoom)
+				end
+				conn.draw(cnvobj,ctx,s.start_x,s.start_y,s.end_x,s.end_y,zoom,xm,ym)
+			end
+			-- Draw the junctions, filled with the connector color
+			if jdx~=0 and jdy~=0 and #item.junction > 0 then
+				getJunctionAttr(cshape)(ctx,zoom)
+				vAttr = -1	-- The attributes changed so the next item must set its attributes
+				juncs = item.junction
+				for j = 1,#juncs do
+					jshape.draw(cnvobj,ctx,{juncs[j].x-jdx,juncs[j].x+jdx},{juncs[j].y-jdy,juncs[j].y+jdy},item,zoom,xm,ym)
+				end
+			end
+		end
+	end
+	GUIFW.endDraw(ctx)
+end
+
+--------------------------------------------------------------------------------------------------------------
+-- PRINTING
+--------------------------------------------------------------------------------------------------------------
+
+-- Function to print the drawing fitted on the page. The margins are in mm (default 0)
+function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
+	name = name or "Lua-GL drawing"
+	marginLeft,marginRight,marginUp,marginDown = marginLeft or 0,marginRight or 0,marginUp or 0,marginDown or 0
+	-- Figure out the extent of the drawing
+	local order = cnvobj.drawn.order
+	if #order == 0 then return false end
+	local xmin,ymin,xmax,ymax = huge,huge,-huge,-huge
+	local function extend(x,y)
+		if x < xmin then xmin = x end
+		if x > xmax then xmax = x end
+		if y < ymin then ymin = y end
+		if y > ymax then ymax = y end
+	end
+	for i = 1,#order do
+		if order[i].type == "object" then
+			local x,y = order[i].item.x,order[i].item.y
+			for j = 1,#x do
+				extend(x[j],y[j])
+			end
+		elseif order[i].type == "connector" then
+			local segs = order[i].item.segments
+			for j = 1,#segs do
+				extend(segs[j].start_x,segs[j].start_y)
+				extend(segs[j].end_x,segs[j].end_y)
+			end
+		end
+	end
+	if xmin == huge then return false end
+	return GUIFW.printDrawing(cnvobj,name,function(ctx)
+		local w,h,wm,hm = GUIFW.getContextSize(ctx)
+		local mL = floor(w/wm*marginLeft+0.5)
+		local mR = floor(w/wm*marginRight+0.5)
+		local mU = floor(h/hm*marginUp+0.5)
+		local mD = floor(h/hm*marginDown+0.5)
+
+		local dx = xmax-xmin+1
+		local dy = ymax-ymin+1
+		local vxmin,vxmax,vymin = xmin,xmax,ymin
+
+		if dy/dx>(h-mU-mD)/(w-mL-mR) then
+			-- y direction fits, set xmin and xmax so that the whole y extent is visible
+			vymin = ymin - floor(dy/(h-mD-mU)*mD+0.5)
+			local mLN = floor((w-(h-mU-mD)/dy*dx)/2)
+			if mLN < mL then
+				vxmin = xmin - floor(dy/(h-mD-mU)*mL+0.5)
+				vxmax = xmax + floor(dy/(h-mD-mU)*(w-mL)+0.5)-dx
+			else
+				vxmin = xmin - floor(dy/(h-mD-mU)*mLN+0.5)
+				vxmax = xmax + floor(dy/(h-mD-mU)*(w-mLN)+0.5)-dx
+			end
+		else
+			-- x direction fits
+			vxmin = xmin - floor(dx/(w-mL-mR)*mL+0.5)
+			vxmax = xmax + floor(dx/(w-mL-mR)*mR+0.5)
+			local mDN = floor((h-(w-mL-mR)/dx*dy)/2+0.5)
+			if mDN < mD then
+				vymin = ymin - floor(dx/(w-mL-mR)*mD+0.5)
+			else
+				vymin = ymin - floor(dx/(w-mL-mR)*mDN+0.5)
+			end
+		end
+		render(cnvobj,ctx,{xmin = vxmin,xmax = vxmax,ymin = vymin},false)
+	end)
+end
