@@ -11,7 +11,16 @@ local require = require
 local tu = require("tableUtils")
 local bit = require("bit")	-- Use https://github.com/aryajur/bit to maintain same API for Lua 5.1 onwards
 
-local GUIFW = require("lua-gl.guifw")
+local C = require("lua-gl.constants")
+
+-- Function to check whether v is one of the values in the array list
+local function oneOf(v,list)
+	for i = 1,#list do
+		if list[i] == v then
+			return true
+		end
+	end
+end
 
 local M = {}
 package.loaded[...] = M
@@ -183,22 +192,22 @@ function validateVisualAttr(attr)
 	end
 	if objType == "FILLED" then
 		-- check attr as a filled attributes table
-		if attr.bopa ~= GUIFW.OPAQUE and attr.bopa ~= GUIFW.TRANSPARENT then
+		if not oneOf(attr.bopa,C.OPACITIES) then
 			return nil, "Filled attributes given but value of 'bopa' invalid"
 		end
-		if not attr.style or (attr.style ~= GUIFW.SOLID and attr.style ~= GUIFW.HOLLOW and attr.style ~= GUIFW.STIPPLE and attr.style ~= GUIFW.HATCH and attr.style ~= GUIFW.PATTERN) then
+		if not oneOf(attr.style,C.FILLSTYLES) then
 			return nil, "Filled attributes given but style not given or invalid"
 		end
-		if attr.style == GUIFW.HATCH then
-			if not attr.hatch or (attr.hatch ~= GUIFW.HORIZONTAL and attr.hatch ~= GUIFW.VERTICAL and attr.hatch ~= GUIFW.FDIAGNOL and attr.hatch ~= GUIFW.BDIAGBNOL and attr.hatch ~= GUIFW.CROSS and attr.hatch ~= GUIFW.DIAGCROSS) then
+		if attr.style == C.HATCH then
+			if not oneOf(attr.hatch,C.HATCHES) then
 				return nil, "Filled attributes given but hatch not given or invalid with style set to hatch"
 			end			
-		elseif attr.style == GUIFW.STIPPLE then
+		elseif attr.style == C.STIPPLE then
 			if not attr.stipple or type(attr.stipple) ~= "table" or type(attr.stipple[1]) ~= "table" then 
 				return nil,"Filled attributes given with style = stipple, but stipple is not a wxh matrix"
 			end
 			for i = 1,#attr.stipple do
-				if type(attr.stipple[i]) ~= "table" or #attr.stipple[i] ~= attr.stipple[1] then
+				if type(attr.stipple[i]) ~= "table" or #attr.stipple[i] ~= #attr.stipple[1] then
 					return nil,"Filled attributes given with style = stipple, but stipple is not a wxh matrix"
 				end
 				for j = 1,#attr.stipple[i] do
@@ -207,12 +216,12 @@ function validateVisualAttr(attr)
 					end
 				end
 			end			
-		elseif attr.style == GUIFW.PATTERN then
+		elseif attr.style == C.PATTERN then
 			if not attr.pattern or type(attr.pattern) ~= "table" or type(attr.pattern[1]) ~= "table" then 
 				return nil,"Filled attributes given with style = pattern, but pattern is not a wxh matrix"
 			end
 			for i = 1,#attr.pattern do
-				if type(attr.pattern[i]) ~= "table" or #attr.pattern[i] ~= attr.pattern[1] then
+				if type(attr.pattern[i]) ~= "table" or #attr.pattern[i] ~= #attr.pattern[1] then
 					return nil,"Filled attributes given with style = pattern, but pattern is not a wxh matrix"
 				end
 				for j = 1,#attr.pattern[i] do
@@ -233,21 +242,21 @@ function validateVisualAttr(attr)
 			end			
 		end
 	elseif objType == "NONFILLED" then
-		if not attr.cap or (attr.cap ~= GUIFW.CAPFLAT and attr.cap ~= GUIFW.CAPROUND and attr.cap ~= GUIFW.CAPSQUARE) then
+		if not oneOf(attr.cap,C.CAPS) then
 			return nil, "Non filled attributes given but cap not given or invalid"
 		end
-		if not attr.join or (attr.join ~= GUIFW.MITER and attr.join ~= GUIFW.BEVEL and attr.join ~= GUIFW.ROUND) then
+		if not oneOf(attr.join,C.JOINS) then
 			return nil, "Non filled attributes given but join not given or invalid"
 		end
 		if not attr.width or type(attr.width) ~= "number" or floor(attr.width) ~= attr.width then
 			return nil, "Non filled attributes given but width not given or invalid"
 		end
 		if not attr.style then
-			return nil, "Non filled attributes given but join not given or invalid"
+			return nil, "Non filled attributes given but style not given or invalid"
 		end
-		if type(attr.style) == "number" then
-			if attr.style ~= GUIFW.CONTINUOUS and attr.style ~= GUIFW.DASHED and attr.style ~= GUIFW.DOTTED and attr.style ~= GUIFW.DASH_DOT and attr.style ~= GUIFW.DASH_DOT_DOT then
-				return nil,"Non filled attributes given but attr.style is an invalid number"
+		if type(attr.style) == "string" then
+			if not oneOf(attr.style,C.LINESTYLES) then
+				return nil,"Non filled attributes given but attr.style is not a valid line style"
 			end
 		elseif type(attr.style) == "table" then
 			-- table should be an array with all integers
@@ -269,39 +278,20 @@ function validateVisualAttr(attr)
 		-- Style (style) - should be a combination of M.BOLD, M.ITALIC, M.PLAIN, M.UNDERLINE, M.STRIKEOUT
 		local s = attr.style
 		if type(s) ~= "number" then
-			return nil,"Style should be a number and a combination of "..GUIFW.BOLD..","..GUIFW.ITALIC..","..GUIFW.PLAIN..","..GUIFW.UNDERLINE..","..GUIFW.STRIKEOUT
+			return nil,"Style should be a number: PLAIN or a sum of BOLD, ITALIC, UNDERLINE, STRIKEOUT"
 		end
-		local opt = {
-			GUIFW.BOLD,
-			GUIFW.ITALIC,
-			GUIFW.PLAIN,
-			GUIFW.UNDERLINE,
-			GUIFW.STRIKEOUT
-		}
+		local opt = C.FONTSTYLES
 		for i = 1,#opt do
 			s = bit.band(s,bit.bnot(opt[i]))
 		end
 		if s ~= 0 then
-			return nil,"Style should be a number and a combination of "..GUIFW.BOLD..","..GUIFW.ITALIC..","..GUIFW.PLAIN..","..GUIFW.UNDERLINE..","..GUIFW.STRIKEOUT
+			return nil,"Style should be a number: PLAIN or a sum of BOLD, ITALIC, UNDERLINE, STRIKEOUT"
 		end
 		if type(attr.size) ~= "number" or attr.size%1 ~= 0 or attr.size < 1 then
 			return nil, "Size should be an integer for the size of the font in pixels."
 		end
 		-- Alignment (align) - should be one of M.NORTH, M.SOUTH, M.EAST, M.WEST, M.NORTH_EAST, M.NORTH_WEST, M.SOUTH_EAST, M.SOUTH_WEST, M.CENTER, M.BASE_LEFT, M.BASE_CENTER, or M.BASE_RIGHT
-		opt = {
-			GUIFW.NORTH, 
-			GUIFW.SOUTH, 
-			GUIFW.EAST, 
-			GUIFW.WEST, 
-			GUIFW.NORTH_EAST, 
-			GUIFW.NORTH_WEST, 
-			GUIFW.SOUTH_EAST, 
-			GUIFW.SOUTH_WEST, 
-			GUIFW.CENTER, 
-			GUIFW.BASE_LEFT, 
-			GUIFW.BASE_CENTER, 
-			GUIFW.BASE_RIGHT
-		}
+		opt = C.ALIGNMENTS
 		local found 
 		for i = 1,#opt do
 			if opt[i] == attr.align then

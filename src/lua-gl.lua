@@ -42,6 +42,7 @@ local tonumber = tonumber
 local tostring = tostring
 
 local GUIFW = require("lua-gl.guifw")
+local C = require("lua-gl.constants")
 local objects = require("lua-gl.objects")
 local ports = require("lua-gl.ports")
 local conn = require("lua-gl.connector")
@@ -1332,43 +1333,43 @@ objFuncs = {
 		local vProp = {
 			{	-- For Non Filled object
 				color = {0, 162, 232},
-				style = GUIFW.CONTINUOUS,
+				style = C.CONTINUOUS,
 				width = 2,
-				join = GUIFW.MITER,
-				cap = GUIFW.CAPFLAT
+				join = C.MITER,
+				cap = C.CAPFLAT
 			},
 			{	-- For blocking rectangle
 				color = {255, 162, 162},
-				style = GUIFW.DOTTED,
+				style = C.DOTTED,
 				width = 1,
-				join = GUIFW.MITER,
-				cap = GUIFW.CAPFLAT
+				join = C.MITER,
+				cap = C.CAPFLAT
 			},
 			{	-- For filled object
 				color = {0, 162, 232},
-				bopa = GUIFW.OPAQUE,
-				style = GUIFW.SOLID,
+				bopa = C.OPAQUE,
+				style = C.SOLID,
 			},
 			{	-- For Normal connector
 				color = {255, 128, 0},
-				style = GUIFW.CONTINUOUS,
+				style = C.CONTINUOUS,
 				width = 1,
-				join = GUIFW.MITER,
-				cap = GUIFW.CAPFLAT
+				join = C.MITER,
+				cap = C.CAPFLAT
 			},
 			{	-- For jumping connector
 				color = {255, 128, 0},
-				style = GUIFW.DASHED,
+				style = C.DASHED,
 				width = 1,
-				join = GUIFW.MITER,
-				cap = GUIFW.CAPFLAT
+				join = C.MITER,
+				cap = C.CAPFLAT
 			},	
 			{	-- For text
 				color = {0, 0, 0},
 				typeface = "Courier",
-				style = GUIFW.PLAIN,
+				style = C.PLAIN,
 				size = 16,
-				align = GUIFW.BASE_RIGHT,
+				align = C.BASE_RIGHT,
 				orient = 0
 			}
 		}
@@ -1531,61 +1532,20 @@ objFuncs = {
 	issys = GUIFW.issys,
 	-- Initialize the graphical constants here
 	MOUSE = {
-		BUTTON1 = GUIFW.BUTTON1,
-		BUTTON2 = GUIFW.BUTTON2,
+		BUTTON1 = GUIFW.BUTTON1,	-- Left button
+		BUTTON2 = GUIFW.BUTTON2,	-- Middle button
+		BUTTON3 = GUIFW.BUTTON3,	-- Right button
 	},
-	GRAPHICS = {
-		-- Line style constants,
-		CONTINUOUS = GUIFW.CONTINUOUS,
-		DASHED = GUIFW.DASHED,
-		DOTTED = GUIFW.DOTTED,
-		DASH_DOT = GUIFW.DASH_DOT,
-		DASH_DOT_DOT = GUIFW.DASH_DOT_DOT,
-		CUSTOM = GUIFW.CUSTOM,
-		-- Line Join Constants,
-		MITER = GUIFW.MITER,
-		BEVEL = GUIFW.BEVEL,
-		ROUND = GUIFW.ROUND,
-		-- Line Cap constants,
-		CAPFLAT = GUIFW.CAPFLAT,
-		CAPSQUARE = GUIFW.CAPSQUARE,
-		CAPROUND = GUIFW.CAPROUND,
-		-- Back Opacity,
-		OPAQUE = GUIFW.OPAQUE,
-		TRANSPARENT = GUIFW.TRANSPARENT,
-		-- Fill style,
-		SOLID = GUIFW.SOLID,
-		HOLLOW = GUIFW.HOLLOW,
-		STIPPLE = GUIFW.STIPPLE,
-		HATCH = GUIFW.HATCH,
-		PATTERN = GUIFW.PATTERN,
-		-- Hatch styles,
-		HORIZONTAL = GUIFW.HORIZONTAL,
-		VERTICAL = GUIFW.VERTICAL,
-		FDIAGONAL = GUIFW.FDIAGNOL,
-		BDIAGONAL = GUIFW.BDIAGNOL,
-		CROSS = GUIFW.CROSS,
-		DIAGCROSS = GUIFW.DIAGCROSS,
-		-- Font styles,
-		PLAIN = GUIFW.PLAIN,
-		BOLD = GUIFW.BOLD,
-		ITALIC = GUIFW.ITALIC,
-		UNDERLINE = GUIFW.UNDERLINE,
-		STRIKEOUT = GUIFW.STRIKEOUT,
-		-- Font Alignment,
-		NORTH = GUIFW.NORTH,
-		SOUTH = GUIFW.SOUTH,
-		EAST = GUIFW.EAST,
-		WEST = GUIFW.WEST,
-		NORTH_EAST = GUIFW.NORTH_EAST,
-		NORTH_WEST = GUIFW.NORTH_WEST,
-		SOUTH_EAST = GUIFW.SOUTH_EAST,
-		SOUTH_WEST = GUIFW.SOUTH_WEST,
-		CENTER = GUIFW.CENTER,
-		BASE_LEFT = GUIFW.BASE_LEFT,
-		BASE_CENTER = GUIFW.BASE_CENTER,
-		BASE_RIGHT = GUIFW.BASE_RIGHT,		
-	},
+	GRAPHICS = (function()
+		-- All the backend independent graphical constants (see lua-gl.constants)
+		local t = {}
+		for k,v in pairs(C) do
+			if type(v) ~= "table" and not k:match("^BUTTON") then
+				t[k] = v
+			end
+		end
+		return t
+	end)(),
 	
 	-----UTILITY------------
 	snap = function(cnvobj,x,y)

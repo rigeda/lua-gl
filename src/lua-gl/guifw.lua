@@ -7,8 +7,10 @@ require("cdlua")
 require("iupluacd")
 
 local coorc = require("lua-gl.CoordinateCalc")
+local C = require("lua-gl.constants")
+local band = require("bit").band
 
-local iup = iup 
+local iup = iup
 local cd = cd
 
 local type = type
@@ -27,62 +29,67 @@ else
 	_ENV = M		-- Lua 5.2+
 end
 
--- Constants
+-- Mapping of the backend independent constants (lua-gl.constants) to the CD library values
+local cdmap = {
+	-- Line styles
+	[C.CONTINUOUS] = cd.CONTINUOUS,
+	[C.DASHED] = cd.DASHED,
+	[C.DOTTED] = cd.DOTTED,
+	[C.DASH_DOT] = cd.DASH_DOT,
+	[C.DASH_DOT_DOT] = cd.DASH_DOT_DOT,
+	-- Line join
+	[C.MITER] = cd.MITER,
+	[C.BEVEL] = cd.BEVEL,
+	[C.ROUND] = cd.ROUND,
+	-- Line cap
+	[C.CAPFLAT] = cd.CAPFLAT,
+	[C.CAPSQUARE] = cd.CAPSQUARE,
+	[C.CAPROUND] = cd.CAPROUND,
+	-- Back opacity
+	[C.OPAQUE] = cd.OPAQUE,
+	[C.TRANSPARENT] = cd.TRANSPARENT,
+	-- Fill style
+	[C.SOLID] = cd.SOLID,
+	[C.HOLLOW] = cd.HOLLOW,
+	[C.STIPPLE] = cd.STIPPLE,
+	[C.HATCH] = cd.HATCH,
+	[C.PATTERN] = cd.PATTERN,
+	-- Hatch style
+	[C.HORIZONTAL] = cd.HORIZONTAL,
+	[C.VERTICAL] = cd.VERTICAL,
+	[C.FDIAGONAL] = cd.FDIAGONAL,
+	[C.BDIAGONAL] = cd.BDIAGONAL,
+	[C.CROSS] = cd.CROSS,
+	[C.DIAGCROSS] = cd.DIAGCROSS,
+	-- Text alignment
+	[C.NORTH] = cd.NORTH,
+	[C.SOUTH] = cd.SOUTH,
+	[C.EAST] = cd.EAST,
+	[C.WEST] = cd.WEST,
+	[C.NORTH_EAST] = cd.NORTH_EAST,
+	[C.NORTH_WEST] = cd.NORTH_WEST,
+	[C.SOUTH_EAST] = cd.SOUTH_EAST,
+	[C.SOUTH_WEST] = cd.SOUTH_WEST,
+	[C.CENTER] = cd.CENTER,
+	[C.BASE_LEFT] = cd.BASE_LEFT,
+	[C.BASE_CENTER] = cd.BASE_CENTER,
+	[C.BASE_RIGHT] = cd.BASE_RIGHT,
+}
 
--- Mouse buttons
+-- Mouse buttons (TEMPORARY: still the IUP values until the event handling is moved out of the IUP callbacks)
 M.BUTTON1 = iup.BUTTON1	-- Left mouse button
+M.BUTTON2 = iup.BUTTON2	-- Middle mouse button
 M.BUTTON3 = iup.BUTTON3	-- Right mouse button
 
--- Line style constants
-M.CONTINUOUS = cd.CONTINUOUS
-M.DASHED = cd.DASHED
-M.DOTTED = cd.DOTTED
-M.DASH_DOT = cd.DASH_DOT
-M.DASH_DOT_DOT = cd.DASH_DOT_DOT
-M.CUSTOM = cd.CUSTOM
--- Line Join Constants
-M.MITER = cd.MITER
-M.BEVEL = cd.BEVEL
-M.ROUND = cd.ROUND
--- Line Cap constants
-M.CAPFLAT = cd.CAPFLAT
-M.CAPSQUARE = cd.CAPSQUARE
-M.CAPROUND = cd.CAPROUND
--- Back Opacity
-M.OPAQUE = cd.OPAQUE
-M.TRANSPARENT = cd.TRANSPARENT
--- Fill style
-M.SOLID = cd.SOLID
-M.HOLLOW = cd.HOLLOW
-M.STIPPLE = cd.STIPPLE
-M.HATCH = cd.HATCH
-M.PATTERN = cd.PATTERN
--- Hatch styles
-M.HORIZONTAL = cd.HORIZONTAL
-M.VERTICAL = cd.VERTICAL
-M.FDIAGONAL = cd.FDIAGNOL
-M.BDIAGONAL = cd.BDIAGNOL
-M.CROSS = cd.CROSS
-M.DIAGCROSS = cd.DIAGCROSS
--- Font styles
-M.PLAIN = cd.PLAIN
-M.BOLD = cd.BOLD
-M.ITALIC = cd.ITALIC
-M.UNDERLINE = cd.UNDERLINE
-M.STRIKEOUT = cd.STRIKEOUT
--- Font Alignment
-M.NORTH = cd.NORTH
-M.SOUTH = cd.SOUTH
-M.EAST = cd.EAST
-M.WEST = cd.WEST
-M.NORTH_EAST = cd.NORTH_EAST
-M.NORTH_WEST = cd.NORTH_WEST
-M.SOUTH_EAST = cd.SOUTH_EAST
-M.SOUTH_WEST = cd.SOUTH_WEST
-M.CENTER = cd.CENTER
-M.BASE_LEFT = cd.BASE_LEFT
-M.BASE_CENTER = cd.BASE_CENTER
-M.BASE_RIGHT = cd.BASE_RIGHT
+-- Function to convert the lua-gl font style bit flags to the CD font style
+local function cdFontStyle(style)
+	local s = cd.PLAIN
+	if band(style,C.BOLD) ~= 0 then s = s + cd.BOLD end
+	if band(style,C.ITALIC) ~= 0 then s = s + cd.ITALIC end
+	if band(style,C.UNDERLINE) ~= 0 then s = s + cd.UNDERLINE end
+	if band(style,C.STRIKEOUT) ~= 0 then s = s + cd.STRIKEOUT end
+	return s
+end
 
 function mapCB(cnvobj)
 	--local cd_Canvas = cd.CreateCanvas(cd.IUP, cnvobj.cnv)
@@ -206,16 +213,16 @@ There are 6 types of items for which attributes need to be set:
 --[[ Attributes to set are (given a table (attr) with all these keys and attributes)
 * Draw color(color)	- Table with RGB e.g. {127,230,111}
 * Typeface (typeface) - String containing the name of the font. If cross platform consistency is desired use "Courier", "Times" or "Helvetica".
-* Style (style) - should be a combination of M.BOLD, M.ITALIC, M.PLAIN, M.UNDERLINE, M.STRIKEOUT
+* Style (style) - should be a combination of BOLD, ITALIC, PLAIN, UNDERLINE, STRIKEOUT
 * Size (size) - should be a number representing the size in pixels (not points as displayed in applications)
-* Alignment (align) - should be one of M.NORTH, M.SOUTH, M.EAST, M.WEST, M.NORTH_EAST, M.NORTH_WEST, M.SOUTH_EAST, M.SOUTH_WEST, M.CENTER, M.BASE_LEFT, M.BASE_CENTER, or M.BASE_RIGHT
+* Alignment (align) - should be one of NORTH, SOUTH, EAST, WEST, NORTH_EAST, NORTH_WEST, SOUTH_EAST, SOUTH_WEST, CENTER, BASE_LEFT, BASE_CENTER, or BASE_RIGHT
 * Orientation (orient) - angle in degrees
 ]]
 function getTextAttrFunc(attr)
 	local typeface = attr.typeface
-	local style = attr.style
+	local style = cdFontStyle(attr.style)
 	local size = attr.size
-	local align = attr.align
+	local align = cdmap[attr.align]
 	local orient = attr.orient
 	local color = cd.EncodeColor(attr.color[1],attr.color[2],attr.color[3])
 	
@@ -246,17 +253,17 @@ end
 -- Function to return closure for setting attributes for non filled objects
 --[[ Attributes to set are: (given a table (attr) with all these keys and attributes)
 * Draw color(color)	- Table with RGB e.g. {127,230,111}
-* Line Style(style)	- number or a table. Number should be one of M.CONTINUOUS, M.DASHED, M.DOTTED, M.DASH_DOT, M.DASH_DOT_DOT. FOr table it should be array of integers specifying line length in pixels and then space length in pixels. Pattern repeats
+* Line Style(style)	- string or a table. String should be one of CONTINUOUS, DASHED, DOTTED, DASH_DOT, DASH_DOT_DOT. FOr table it should be array of integers specifying line length in pixels and then space length in pixels. Pattern repeats
 * Line width(width) - number for width in pixels
-* Line Join style(join) - should be one of the constants M.MITER, M.BEVEL, M.ROUND
-* Line Cap style (cap) - should be one of the constants M.CAPFLAT, M.CAPROUND, M.CAPSQUARE
+* Line Join style(join) - should be one of the constants MITER, BEVEL, ROUND
+* Line Cap style (cap) - should be one of the constants CAPFLAT, CAPROUND, CAPSQUARE
 ]]
 function getNonFilledObjAttrFunc(attr)
 	local color = cd.EncodeColor(attr.color[1],attr.color[2],attr.color[3])
-	local style = attr.style
+	local style = type(attr.style) == "table" and attr.style or cdmap[attr.style]
 	local width = attr.width
-	local join = attr.join
-	local cap = attr.cap
+	local join = cdmap[attr.join]
+	local cap = cdmap[attr.cap]
 
 	-- Function to set the attributes when the line style is a number
 	local function nfoaNUM(canvas,zoom)
@@ -295,38 +302,41 @@ end
 --[[
 The attributes to be set are:
 * Fill Color(color)	- Table with RGB e.g. {127,230,111}
-* Background Opacity (bopa) - One of the constants M.OPAQUE, M.TRANSPARENT	
-* Fill interior style (style) - One of the constants M.SOLID, M.HOLLOW, M.STIPPLE, M.HATCH, M.PATTERN
-* Hatch style (hatch) (OPTIONAL) - Needed if style == M.HATCH. Must be one of the constants M.HORIZONTAL, M.VERTICAL, M.FDIAGONAL, M.BDIAGONAL, M.CROSS or M.DIAGCROSS
-* Stipple style (stipple) (OPTIONAL) - Needed if style = M.STIPPLE. Should be a  wxh matrix of zeros (0) and ones (1). The zeros are mapped to the background color or are transparent, according to the background opacity attribute. The ones are mapped to the foreground color.
-* Pattern style (pattern) (OPTIONAL) - Needed if style = M.PATTERN. Should be a wxh color matrix of tables with RGB numbers`
+* Background Opacity (bopa) - One of the constants OPAQUE, TRANSPARENT	
+* Fill interior style (style) - One of the constants SOLID, HOLLOW, STIPPLE, HATCH, PATTERN
+* Hatch style (hatch) (OPTIONAL) - Needed if style == HATCH. Must be one of the constants HORIZONTAL, VERTICAL, FDIAGONAL, BDIAGONAL, CROSS or DIAGCROSS
+* Stipple style (stipple) (OPTIONAL) - Needed if style = STIPPLE. Should be a  wxh matrix of zeros (0) and ones (1). The zeros are mapped to the background color or are transparent, according to the background opacity attribute. The ones are mapped to the foreground color.
+* Pattern style (pattern) (OPTIONAL) - Needed if style = PATTERN. Should be a wxh color matrix of tables with RGB numbers`
 ]]
 function getFilledObjAttrFunc(attr)
 	local color = cd.EncodeColor(attr.color[1],attr.color[2],attr.color[3])
-	local bopa = attr.bopa
-	local style = attr.style
-	local hatch = attr.hatch
-	local r,c
-	if attr.style == M.STIPPLE then
-		r,c = #attr.stipple,#attr.stipple[1]
-		local stipple = cd.CreateStipple(r,c)
-		for i = 0,r do
-			for j = 0,c do
-				stipple[i*c+j] = attr.stipple[i+1][j+1]
+	local bopa = cdmap[attr.bopa]
+	local style = cdmap[attr.style]
+	local hatch = cdmap[attr.hatch]
+	local stipple,pattern
+	-- The stipple and pattern matrices are given as rows from top to bottom. CD stores them as width x height with
+	-- index 0 at the bottom left
+	if attr.style == C.STIPPLE then
+		local h,w = #attr.stipple,#attr.stipple[1]
+		stipple = cd.CreateStipple(w,h)
+		for i = 0,h-1 do
+			for j = 0,w-1 do
+				stipple[i*w+j] = attr.stipple[h-i][j+1]
 			end
 		end
 	end
-	
-	if attr.style == M.PATTERN then
-		r,c = #attr.pattern,#attr.pattern[1]
-		local pattern = cd.CreatePattern(r,c)
-		for i = 0,r do
-			for j = 0,c do
-				pattern[i*c+j] = cd.EncodeColor(attr.pattern[i+1][j+1][1],attr.pattern[i+1][j+1][2],attr.pattern[i+1][j+1][3])
+
+	if attr.style == C.PATTERN then
+		local h,w = #attr.pattern,#attr.pattern[1]
+		pattern = cd.CreatePattern(w,h)
+		for i = 0,h-1 do
+			for j = 0,w-1 do
+				local col = attr.pattern[h-i][j+1]
+				pattern[i*w+j] = cd.EncodeColor(col[1],col[2],col[3])
 			end
 		end
 	end
-	
+
 	local function foaSOHO(canvas)
 		-- Set the foreground color
 		canvas:SetForeground(color)
@@ -357,14 +367,14 @@ function getFilledObjAttrFunc(attr)
 		-- Set the background opacity
 		canvas:BackOpacity(bopa)
 		-- Set the pattern style
-		canvas:Hatch(pattern)
+		canvas:Pattern(pattern)
 	end
-	
-	if style == M.PATTERN then
+
+	if attr.style == C.PATTERN then
 		return foaPA
-	elseif style == M.STIPPLE then
+	elseif attr.style == C.STIPPLE then
 		return foaST
-	elseif style == M.HATCH then
+	elseif attr.style == C.HATCH then
 		return foaHA
 	else
 		return foaSOHO
@@ -388,10 +398,10 @@ local function drawGrid(cnv,cnvobj,bColore,br,bg,bb,xmin,xmax,ymin,ymax,zoom)
 		cnv:SetForeground(cd.EncodeColor(255-br,255-bg,255-bb))	-- Bitwise NOT of the background color
 		--cnv:LineStyleDashes({1,grid_x-1},2)
 		-- Set the new custom line style
-		cnv:LineStyle(M.CONTINUOUS)
+		cnv:LineStyle(cd.CONTINUOUS)
 		cnv:LineWidth(1)
-		cnv:LineJoin(M.MITER)
-		cnv:LineCap(M.CAPFLAT)
+		cnv:LineJoin(cd.MITER)
+		cnv:LineCap(cd.CAPFLAT)
 		local yi,yf = floor(ymin/grid_y)*grid_y,ymax
 		local mult = 1
 		while floor(mult*grid_y/zoom) < 5 do
@@ -405,8 +415,8 @@ local function drawGrid(cnv,cnvobj,bColore,br,bg,bb,xmin,xmax,ymin,ymax,zoom)
 		end
 		-- Now draw the background rectangles
 		cnv:SetForeground(bColore)
-		cnv:BackOpacity(M.OPAQUE)
-		cnv:InteriorStyle(M.SOLID)	
+		cnv:BackOpacity(cd.OPAQUE)
+		cnv:InteriorStyle(cd.SOLID)	
 		local xi,xf = floor(xmin/grid_x)*grid_x,xmax
 		local xp = floor((xi-xmin)/zoom)
 		mult = 1
@@ -421,10 +431,10 @@ local function drawGrid(cnv,cnvobj,bColore,br,bg,bb,xmin,xmax,ymin,ymax,zoom)
 		end
 	else
 		cnv:SetForeground(cd.EncodeColor(255-br,255-bg,255-bb))	-- Bitwise NOT of the background color
-		cnv:LineStyle(M.CONTINUOUS)
+		cnv:LineStyle(cd.CONTINUOUS)
 		cnv:LineWidth(1)
-		cnv:LineJoin(M.MITER)
-		cnv:LineCap(M.CAPFLAT)
+		cnv:LineJoin(cd.MITER)
+		cnv:LineCap(cd.CAPFLAT)
 		--first for loop to draw horizontal line
 		local yi,yf = floor(ymin/grid_y)*grid_y,ymax
 		local mult = 1
@@ -535,7 +545,7 @@ function  render(cnvobj,cd_bcanvas, vp, showGrid)
 					vAttr = cshape.vAttr
 					cshape.visualAttr(cd_bcanvas,zoom)
 				end
-				cd_bcanvas:InteriorStyle(M.SOLID)	-- This doesn't effect the current vAttr because connector attribute is for non filled object		
+				cd_bcanvas:InteriorStyle(cd.SOLID)	-- This doesn't effect the current vAttr because connector attribute is for non filled object		
 				juncs = item.junction
 				for j = 1,#juncs do
 					x1,y1 = {juncs[j].x-jdx,juncs[j].x+jdx},{juncs[j].y-jdy,juncs[j].y+jdy}
@@ -659,10 +669,8 @@ end
 
 function init(cnvobj)
 	local t = {}
-	for k,v in pairs(M) do
-		if type(v) ~= "function" then
-			t[k] = v
-		end
+	for k,v in pairs(C) do
+		t[k] = v
 	end
 	cnvobj.viewOptions.constants = t
 end
