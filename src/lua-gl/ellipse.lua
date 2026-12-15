@@ -393,7 +393,6 @@ local function checkXYArc(cnvobj,obj,x,y,res)
 		return false
 	end
 	local stat,msg = checkXY(cnvobj,obj,x,y,res)
-	print("checkXY returned",stat)
 	if not stat then
 		return false
 	end
@@ -401,24 +400,18 @@ local function checkXYArc(cnvobj,obj,x,y,res)
 	-- Angles of object
 	local a1 = atan(oy[3]-floor((oy[2] + oy[1]) / 2),ox[3]-floor((ox[2] + ox[1]) / 2))
 	local a2 = atan(oy[4]-floor((oy[2] + oy[1]) / 2),ox[4]-floor((ox[2] + ox[1]) / 2))
-	print("a1=",a1*rad2deg)
-	print("a2=",a2*rad2deg)
 	-- atan returns angle in the range -pi to +pi
 	-- The arc is drawn from a1 to a2
 	-- If the arc is large so that a2 becomes less than a1 then to make the range increasing reduce a1 by 2pi
 	if a2 < a1 then 
 		a1 = a1-2*pi 
-		print("NEW a1=",a1*rad2deg)
-		print("NEW a2=",a2*rad2deg)
 	end
 	-- Angle of given point
 	local a = atan(y-floor((oy[2] + oy[1]) / 2),x-floor((ox[2] + ox[1]) / 2))
-	print("a=",a*rad2deg)
 	-- a should be in the 2pi range from a1
 	while a-2*pi > a1 do
 		a = a-2*pi
 	end
-	print("NEW a=",a*rad2deg)
 	if a >= a1 and a <= a2 then
 		return true
 	end

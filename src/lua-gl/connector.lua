@@ -2404,7 +2404,6 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 		interactive = true
 	end
 	
-	print("DRAW CONNECTOR START")
 	
 	-- Setup undo
 	local key = utility.undopre(cnvobj)
@@ -2596,7 +2595,6 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 	end		-- Function endConnector ends here
 	
 	local function startConnector(X,Y)
-		print("START CONNECTOR")
 		local conn = cnvobj.drawn.conn
 		op.startseg = 1		-- segment number from where to generate the segments
 		-- Check if the starting point lays on another connector
@@ -2657,13 +2655,10 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 			end
 			local connector = cnvobj.drawn.conn[cIndex]
 			-- Remove all the segments that need to be regenerated
-			print("Remove segments:")
 			for i = #connector.segments,segStart,-1 do
 				cnvobj.rM:removeSegment(connector.segments[i])
 				table.remove(connector.segments,i)
 			end
-			print("DONE")
-			print("GENERATE SEGMENTS")
 			op.fin.x,op.fin.y = router.generateSegments(cnvobj, startX,startY,x, y,connector.segments,dragRouter,jsDrag)
 			cnvobj:refresh()
 		end			

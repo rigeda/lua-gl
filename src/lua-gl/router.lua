@@ -439,7 +439,6 @@ function generateSegments(cnvobj, X,Y,x, y,segments,router,jumpSeg)
 	
 	if srcX == destX and srcY == destY then
 		-- No distance yet so no segments should be generated
-		print("SOURCE AND DESTINATION SAME")
 		return true
 	end
 	local rM = cnvobj.rM
