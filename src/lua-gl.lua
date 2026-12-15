@@ -265,8 +265,11 @@ objFuncs = {
 		end
 		-- Rotate the segments
 		for i = 1,#segList do
-			--local seg = segList[i].conn.segments[segList[i].seg]
+			-- seg is the index of the segment in its connector (as load and the segment functions give it) or the segment
 			local seg = segList[i].seg
+			if type(seg) == 'number' then
+				seg = segList[i].conn.segments[seg]
+			end
 			seg.start_x,seg.start_y = rot[para](seg.start_x,seg.start_y)
 			seg.end_x,seg.end_y = rot[para](seg.end_x,seg.end_y)
 		end
