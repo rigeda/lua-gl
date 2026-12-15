@@ -18,9 +18,11 @@ end
 --------------------------------------------------------------------------------------------------------
 -- BACKEND specific parts
 --	init()						load the GUI library (before lua-gl so that lua-gl.guifw picks this backend)
+--	options						(optional) table of extra options for lua-gl.new
 --	show(cnvobj)				put the canvas in a window and show it
 --	image(name,showGrid)		save an image of the drawing to OUT/<number>_<name>.<ext>
 --	redirectPrint(fname)		make the next prints go to the file fname (without the extension) and return a function to undo it
+--	window(L,events)			(optional) check the real window: its events and painting. L logs, events are the engine's event functions
 --	close()
 --------------------------------------------------------------------------------------------------------
 local BACKEND = {}
@@ -62,6 +64,108 @@ BACKEND.iup = {
 	end,
 }
 
+BACKEND.wx = {
+	init = function()
+		require("wx")
+		wx.wxInitAllImageHandlers()
+		BACKEND.frame = wx.wxFrame(wx.NULL,wx.wxID_ANY,"regress")
+		BACKEND.wx.options = {parent = BACKEND.frame}
+	end,
+	show = function(cnvobj)
+		local sizer = wx.wxBoxSizer(wx.wxVERTICAL)
+		sizer:Add(cnvobj.cnv,1,wx.wxEXPAND)
+		BACKEND.frame:SetSizerAndFit(sizer)
+		BACKEND.frame:Show(true)
+	end,
+	-- Render on a bitmap of w x h pixels through the same kind of DC as the screen and save it as a PNG file
+	-- ppmm sets the resolution in pixels per mm (default: the bitmap's)
+	render = function(fname,w,h,draw,ppmm)
+		local GUIFW = require("lua-gl.guifw")
+		local bmp = wx.wxBitmap(w,h,24)
+		local mdc = wx.wxMemoryDC()
+		mdc:SelectObject(bmp)
+		local gdc = wx.wxGCDC(mdc)
+		local ctx = GUIFW.contextFromDC(gdc,w,h,mdc)
+		if ppmm then
+			ctx.ppix,ctx.ppiy = ppmm*25.4,ppmm*25.4
+		end
+		draw(ctx)
+		gdc:delete()
+		mdc:SelectObject(wx.wxNullBitmap)
+		mdc:delete()
+		bmp:SaveFile(fname,wx.wxBITMAP_TYPE_PNG)
+		bmp:delete()
+	end,
+	image = function(name,showGrid)
+		BACKEND.wx.render(imageName(name,"png"),900,600,function(ctx)
+			require("lua-gl.render").render(cnvobj,ctx,nil,showGrid)
+		end)
+	end,
+	-- The print dialog cannot be used here: the page is drawn on an A4 bitmap at 4 px/mm instead
+	redirectPrint = function(fname)
+		local GUIFW = require("lua-gl.guifw")
+		local printDrawing = GUIFW.printDrawing
+		GUIFW.printDrawing = function(cnvobj,name,drawFunc)
+			BACKEND.wx.render(fname..".png",840,1188,drawFunc,4)
+			return true
+		end
+		return function() GUIFW.printDrawing = printDrawing end
+	end,
+	-- Check the window: wx mouse events go through the backend's handlers (wxLua cannot set the position of a made up
+	-- mouse event, so they are all at 0,0) and the paint event draws the window. Saves a copy of the window contents.
+	window = function(L,events)
+		local cnv = cnvobj.cnv
+		local paints = 0
+		local paint,button,motion = events.paint,events.button,events.motion
+		events.paint = function(...) paints = paints + 1 return paint(...) end
+		events.button = function(b,p,x,y,st)
+			local s = {}
+			for k,v in pairs(st) do if v then s[#s+1] = k end end
+			table.sort(s)
+			L("wx button",b,p,x,y,"status="..table.concat(s,","))
+			return button(b,p,x,y,st)
+		end
+		events.motion = function(x,y,st) L("wx motion",x,y) return motion(x,y,st) end
+		-- the events must not start anything in the engine
+		for _,t in ipairs{wx.wxEVT_MOTION,wx.wxEVT_LEFT_DOWN,wx.wxEVT_LEFT_UP,wx.wxEVT_LEFT_DCLICK,wx.wxEVT_LEFT_UP,
+		  wx.wxEVT_MIDDLE_DOWN,wx.wxEVT_MIDDLE_UP,wx.wxEVT_RIGHT_DOWN,wx.wxEVT_RIGHT_UP} do
+			local e = wx.wxMouseEvent(t)
+			e:SetEventObject(cnv)
+			cnv:GetEventHandler():ProcessEvent(e)
+		end
+		L("wx mouse capture released",not cnv:HasCapture())
+		-- Paint: run the event loop until the window has been painted
+		cnvobj:refresh()
+		local timer = wx.wxTimer(BACKEND.frame)
+		local ticks = 0
+		BACKEND.frame:Connect(wx.wxEVT_TIMER,function()
+			ticks = ticks + 1
+			if paints > 0 or ticks > 50 then
+				timer:Stop()
+				wx.wxGetApp():ExitMainLoop()
+			end
+		end)
+		timer:Start(100)
+		wx.wxGetApp():MainLoop()
+		L("wx painted",paints > 0)
+		local w,h = cnv:GetClientSizeWH()
+		L("wx canvas size",w,h,"engine size",cnvobj.width,cnvobj.height)
+		local bmp = wx.wxBitmap(w,h,24)
+		local mdc = wx.wxMemoryDC()
+		mdc:SelectObject(bmp)
+		local cdc = wx.wxClientDC(cnv)
+		mdc:Blit(0,0,w,h,cdc,0,0)
+		cdc:delete()
+		mdc:SelectObject(wx.wxNullBitmap)
+		mdc:delete()
+		bmp:SaveFile(imageName("window","png"),wx.wxBITMAP_TYPE_PNG)
+		events.paint,events.button,events.motion = paint,button,motion
+	end,
+	close = function()
+		BACKEND.frame:Destroy()
+	end,
+}
+
 local B = assert(BACKEND[BACKENDNAME],"Unknown backend "..BACKENDNAME)
 B.init()
 
@@ -74,6 +178,14 @@ local C = require("lua-gl.constants")
 local mouse = {x=0,y=0}
 GUIFW.getMouseOnCanvas = function() return mouse.x,mouse.y end
 
+-- Function to create a lua-gl canvas with the options the backend needs
+local function newLGL(para)
+	for k,v in pairs(B.options or {}) do
+		para[k] = v
+	end
+	return assert(LGL.new(para))
+end
+
 -- Keep the event functions the engine gives to the backend
 local events
 do
@@ -82,7 +194,7 @@ do
 		events = callbacks
 		return newCanvas(cnvobj,width,height,callbacks,...)
 	end
-	cnvobj = LGL.new{grid_x = 5, grid_y = 5, width = 900, height = 600, gridVisibility = true, snapGrid = true, showBlockingRect = true}
+	cnvobj = newLGL{grid_x = 5, grid_y = 5, width = 900, height = 600, gridVisibility = true, snapGrid = true, showBlockingRect = true}
 	GUIFW.newCanvas = newCanvas
 end
 B.show(cnvobj)
@@ -430,7 +542,7 @@ end)
 -- 9. Fix: each canvas keeps its own undo recording state
 scenario("fix_undo_per_canvas",function()
 	fresh()
-	local c2 = LGL.new{grid_x = 5, grid_y = 5, width = 400, height = 300}
+	local c2 = newLGL{grid_x = 5, grid_y = 5, width = 400, height = 300}
 	local U2 = {}
 	c2:addHook("UNDOADDED",function(d) U2[#U2+1] = d end,"undo2")
 	-- Start an interactive draw on canvas 1 and leave it in progress
@@ -446,6 +558,9 @@ scenario("fix_undo_per_canvas",function()
 	moveTo(200,200)
 	click(200,200)
 	L("canvas1 undos",#UNDO,"canvas1 objects",#cnvobj.drawn.obj,"canvas2 undos",#U2)
+	if BACKENDNAME == "wx" then
+		c2.cnv:Destroy()	-- it is a child of the test window and would cover the first canvas
+	end
 end)
 
 -- 10. Fix: text rectangle selection checks all 4 corners of the text bounds
@@ -469,6 +584,15 @@ scenario("fix_text_rect_overlap",function()
 	L("partial, box around corners 3,4",f(cnvobj,t,x1,y1,x2,y2,false))
 	L("partial, box away from text",f(cnvobj,t,500,500,600,600,false))
 end)
+
+-- 11. The real window (only backends that can check it)
+if B.window then
+	scenario("window",function()
+		fresh()
+		dofile("testcase1.lua")
+		B.window(L,events)
+	end)
+end
 
 local fh = io.open(OUT.."/log.txt","w")
 fh:write(table.concat(log,"\n"),"\n")
