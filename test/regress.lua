@@ -664,7 +664,45 @@ scenario("logging",function()
 	cnvobj.logger = nil
 end)
 
--- 12. The real window (only backends that can check it)
+-- 12. Robustness: an error in an operation's handler ends the operation; save/erase end operations that do not end
+scenario("robustness",function()
+	fresh()
+	dofile("testcase1.lua")
+	local o2 = cnvobj.drawn.obj[2]
+	setMouse(o2.x[1],o2.y[1])
+	cnvobj:dragObj({o2})
+	moveTo(o2.x[1]+5,o2.y[1]-10)
+	-- Break the drag: remove the newest segment of every connector so regenConn fails on the next motion
+	for _,c in ipairs(cnvobj.drawn.conn) do c.segments[#c.segments] = nil end
+	local ok = pcall(moveTo,o2.x[1]+10,o2.y[1]-20)
+	L("handler error raised",not ok,"operations left",#cnvobj.op-1,"handlers left",#cnvobj.handlers,"undo recording",tostring(cnvobj.undoState and cnvobj.undoState.started))
+	ok = pcall(moveTo,o2.x[1]+15,o2.y[1]-25)
+	L("next motion fails",not ok)
+	local nUndo = #UNDO
+	cnvobj:drawObj("RECT",{{x=600,y=400},{x=700,y=500}})
+	L("undo recorded after the error",#UNDO-nUndo)
+	-- An operation whose finish fails and does not end it
+	cnvobj.op[#cnvobj.op + 1] = {mode = "BROKEN",finish = function() error("broken finish") end}
+	cnvobj.op[#cnvobj.op + 1] = {mode = "STUCK",finish = function() end}
+	local s = cnvobj:save()
+	L("save with broken operations",type(s),"operations left",#cnvobj.op-1)
+	cnvobj.op[#cnvobj.op + 1] = {mode = "STUCK",finish = function() end}
+	L("erase with a stuck operation",cnvobj:erase(),"operations left",#cnvobj.op-1)
+	-- load without coordinates places the drawing in the center of the visible area
+	fresh()
+	cnvobj.viewPort = {xmin=1000,ymin=2000,xmax=1899}
+	dofile("testcase1.lua")
+	local saved = cnvobj:save()
+	fresh()
+	cnvobj.viewPort = {xmin=1000,ymin=2000,xmax=1899}
+	cnvobj:load(saved)
+	local xmin,ymin,xmax,ymax = cnvobj:drawingExtent()
+	local vx,vxmax,vy,vymax = cnvobj:viewportPara(cnvobj.viewPort)
+	L("loaded inside the view",xmin >= vx and xmax <= vxmax and ymin >= vy and ymax <= vymax)
+	cnvobj.viewPort = {xmin=0,ymin=0,xmax=899}
+end)
+
+-- 13. The real window (only backends that can check it)
 if B.window then
 	scenario("window",function()
 		fresh()

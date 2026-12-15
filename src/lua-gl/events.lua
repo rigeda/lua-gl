@@ -11,6 +11,9 @@ local LOG = require("lua-gl.logger")
 local table = table
 local type = type
 local xpcall = xpcall
+local pcall = pcall
+local require = require
+local utility	-- lua-gl.utility, loaded when needed (it is not needed to load this module)
 local error = error
 local tostring = tostring
 local ipairs = ipairs
@@ -32,9 +35,13 @@ end
 		name = <string>,	-- Name of the operation (for the log)
 		button = <function>,	-- (OPTIONAL) function(button,pressed,x,y,status) called on mouse button press/release
 		motion = <function>,	-- (OPTIONAL) function(x,y,status) called on mouse motion
+		finish = <function>,	-- (OPTIONAL) function that ends the operation. Called if a handler raises an error
 	},
 	depth = <integer>,		-- Number of events being processed now (more than 1 means an event arrived while another was processed)
+	aborted = <table>,		-- IDs of the handlers removed after an error (their operation may still pop them)
 }
+If a handler raises an error its operation is ended (see abortOperation) so that the following mouse events do not
+repeat the error, then the error is raised.
 x,y given to the handler functions are database coordinates.
 button is one of the lua-gl constants BUTTON1 (left), BUTTON2 (middle), BUTTON3 (right).
 pressed is 1 for a button press and 0 for a release.
@@ -43,7 +50,7 @@ status is a table with boolean keys shift, ctrl, alt, sys, double, button1, butt
 
 -- Function to initialize (or reset) the handler stack
 function init(cnvobj)
-	cnvobj.handlers = {ids = 0, depth = 0}
+	cnvobj.handlers = {ids = 0, depth = 0, aborted = {}}
 end
 
 -- Function to describe the handler stack for the log
@@ -73,15 +80,16 @@ local function process(cnvobj,what,f,...)
 end
 
 -- Function to make the given handler functions the active handlers. Returns the ID to remove them with popHandlers
--- name is the name of the operation, for the log
-function pushHandlers(cnvobj,button,motion,name)
+-- name is the name of the operation, for the log. finish is the function that ends the operation
+function pushHandlers(cnvobj,button,motion,name,finish)
 	local h = cnvobj.handlers
 	h.ids = h.ids + 1
 	h[#h + 1] = {
 		id = h.ids,
 		name = name,
 		button = button,
-		motion = motion
+		motion = motion,
+		finish = finish,
 	}
 	LOG.get(cnvobj):info("Start %s#%d. Handlers %s",tostring(name),h.ids,stackNames(h))
 	return h.ids
@@ -98,7 +106,88 @@ function popHandlers(cnvobj,id)
 			return true
 		end
 	end
+	if h.aborted[id] then
+		h.aborted[id] = nil	-- already removed after an error
+		return true
+	end
 	LOG.get(cnvobj):warn("popHandlers: handlers #%s are not in the stack %s",tostring(id),stackNames(h))
+end
+
+-- Function to remove the operation with the finish function from cnvobj.op and stop its undo recording. Used when the
+-- operation could not be ended by its finish function
+local function dropOperation(cnvobj,finish)
+	local op = cnvobj.op
+	for i = #op,2,-1 do
+		if op[i].finish == finish then
+			table.remove(op,i)
+		end
+	end
+	local h = cnvobj.handlers
+	for i = #h,1,-1 do
+		if h[i].finish == finish then
+			table.remove(h,i)
+		end
+	end
+	utility = utility or require("lua-gl.utility")
+	utility.abortUndo(cnvobj)
+end
+
+-- Function to end the operation of the handler entry after one of its handlers raised an error: the handlers are
+-- removed and the operation's finish function is called. If that fails too the operation is dropped.
+function abortOperation(cnvobj,entry)
+	local h = cnvobj.handlers
+	local log = LOG.get(cnvobj)
+	for i = #h,1,-1 do
+		if h[i] == entry then
+			table.remove(h,i)
+			h.aborted[entry.id] = true
+		end
+	end
+	log:warn("Ending the operation %s#%d after the error. Handlers %s",tostring(entry.name),entry.id,stackNames(h))
+	if entry.finish then
+		local ok,err = xpcall(entry.finish,traceback)
+		if not ok then
+			log:error("The operation %s#%d could not be ended, it is dropped: %s",tostring(entry.name),entry.id,tostring(err))
+			dropOperation(cnvobj,entry.finish)
+		end
+	end
+	pcall(cnvobj.refresh,cnvobj)
+end
+
+-- Function to end all the operations in progress (cnvobj.op) with their finish functions. An operation whose finish
+-- fails or does not end it is dropped, so this always ends.
+function finishOperations(cnvobj)
+	local op = cnvobj.op
+	local log = LOG.get(cnvobj)
+	while #op > 1 do
+		local n = #op
+		local finish = op[n].finish
+		if type(finish) == "function" then
+			local ok,err = xpcall(finish,traceback)
+			if not ok then
+				log:error("Error ending the operation %s: %s",tostring(op[n] and op[n].mode),tostring(err))
+			end
+		end
+		if #op >= n then
+			log:warn("The operation %s did not end, it is dropped",tostring(op[n].mode))
+			if type(finish) == "function" then
+				dropOperation(cnvobj,finish)
+			end
+			if #op >= n then
+				table.remove(op,n)
+			end
+		end
+	end
+end
+
+-- Function to call a handler of an operation. If it raises an error the operation is ended and the error raised
+local function callHandler(cnvobj,entry,f,...)
+	local ok,err = xpcall(f,traceback,...)
+	if not ok then
+		LOG.get(cnvobj):error("Error in the handler of %s#%d: %s",tostring(entry.name),entry.id,tostring(err))
+		abortOperation(cnvobj,entry)
+		error(err,0)
+	end
 end
 
 -- Function to describe the status table for the log
@@ -125,7 +214,7 @@ function buttonEvent(cnvobj,button,pressed,x,y,status)
 	process(cnvobj,what,function()
 		cnvobj:processHooks("MOUSECLICKPRE",{button,pressed,x,y,status})
 		if active and active.button then
-			active.button(button,pressed,x,y,status)
+			callHandler(cnvobj,active,active.button,button,pressed,x,y,status)
 		end
 		cnvobj:processHooks("MOUSECLICKPOST",{button,pressed,x,y,status})
 	end)
@@ -139,7 +228,7 @@ function motionEvent(cnvobj,x,y,status)
 		local sx,sy = x,y
 		x,y = RENDER.sCoor2dCoor(cnvobj,x,y)
 		LOG.get(cnvobj):debug("motion at canvas %s,%s database %s,%s to %s#%d",tostring(sx),tostring(sy),tostring(x),tostring(y),tostring(active.name),active.id)
-		process(cnvobj,"motion",active.motion,x,y,status)
+		process(cnvobj,"motion",callHandler,cnvobj,active,active.motion,x,y,status)
 	end
 end
 

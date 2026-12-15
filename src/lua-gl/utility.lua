@@ -73,6 +73,16 @@ do
 			hooks.processHooks(cnvobj,"UNDOADDED",{cnvobj.drawndiff})
 		end
 	end
+	-- Function to stop the undo recording of an operation that could not be ended. The changes it made are not
+	-- recorded for undo.
+	function abortUndo(cnvobj)
+		local st = undoState(cnvobj)
+		if st.started then
+			st.started = false
+			st.drawnBAC,st.map = nil,nil
+			LOG.get(cnvobj):warn("Undo recording stopped: the changes of the operation cannot be undone")
+		end
+	end
 	-- Function to do undo from the diff
 	-- if norefresh is true then canvas refresh is not done
 	function doundo(cnvobj,diff,norefresh)

@@ -1683,7 +1683,7 @@ moveConn = function(cnvobj,connM,offx,offy)
 			cnvobj:refresh()
 		end
 	end
-	hid = events.pushHandlers(cnvobj,buttonH,motionH,"moveConn")
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"moveConn",op.finish)
 	op.motion = motionH
 	return opptr
 end
@@ -2378,7 +2378,7 @@ dragSegment = function(cnvobj,segList,offx,offy,finalRouter,jsFinal,dragRouter,j
 		regenSegments(cnvobj,op,dragRouter,jsDrag,offx,offy)
 		cnvobj:refresh()
 	end
-	hid = events.pushHandlers(cnvobj,buttonH,motionH,"dragSegment")
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"dragSegment",op.finish)
 	op.motion = motionH
 	return opptr
 end
@@ -2663,7 +2663,7 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 			cnvobj:refresh()
 		end			
 	end
-	hid = events.pushHandlers(cnvobj,buttonH,motionH,"drawConnector")
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"drawConnector",op.finish)
 	op.motion = motionH
 	return opptr
 end	-- end drawConnector function

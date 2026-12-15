@@ -180,11 +180,8 @@ objFuncs = {
 		if not cnvobj or type(cnvobj) ~= "table" or getmetatable(cnvobj).__index ~= objFuncs then
 			return nil,"Not a valid lua-gl object"
 		end
-		-- First check if any operation is happenning then end it
-		local op = cnvobj.op
-		while op[#op].finish and type(op[#op].finish) == "function" do
-			op[#op].finish()
-		end
+		-- First end any operation in progress
+		events.finishOperations(cnvobj)
 		return tu.t2sr(cnvobj.drawn)
 	end,
 	
@@ -713,7 +710,7 @@ objFuncs = {
 				cnvobj:refresh()
 			end
 		end
-		hid = events.pushHandlers(cnvobj,buttonH,motionH,"move")
+		hid = events.pushHandlers(cnvobj,buttonH,motionH,"move",op.finish)
 		op.motion = motionH
 		return opptr
 	end,
@@ -1017,13 +1014,13 @@ objFuncs = {
 			objects.regenConn(cnvobj,rm,grp,connSrc,dragRouter,jsDrag)
 			cnvobj:refresh()
 		end
-		hid = events.pushHandlers(cnvobj,buttonH,motionH,"drag")
+		hid = events.pushHandlers(cnvobj,buttonH,motionH,"drag",op.finish)
 		op.motion = motionH
 		return opptr
 	end,
 
 	-- function to load the drawn structures in str and put them in the canvas 
-	-- x and y are the database coordinates where the loaded structures anchor point will be placed. If x,y are not given then they default to center of the canvas. If interactive is true then x,y are ignored and set to the mouse position.
+	-- x and y are the database coordinates where the loaded structures anchor point will be placed. If x,y are not given then they default to the center of the visible part of the canvas. If interactive is true then x,y are ignored and set to the mouse position.
 	-- xa,ya are the anchor points of the loaded structures. If not given the anchor point defaults to the center of maximum expanse of loaded structures. Note: xa and ya are database coordinates in the coordinate space of the loaded structure.
 	load = function(cnvobj,str,x,y,xa,ya,interactive)
 		if not cnvobj or type(cnvobj) ~= "table" or getmetatable(cnvobj).__index ~= objFuncs then
@@ -1084,10 +1081,13 @@ objFuncs = {
 		-- Get the center coordinates of the data being loaded. This will be the anchor point where the mouse will hold it or which will be placed on the center of the visible canvas
 		local ctrX,ctrY = math.floor((maxX+minX)/2),math.floor((maxY+minY)/2)
 		if not interactive then
-			local w,h = GUIFW.getCanvasSize(cnvobj)
-			x = x or math.floor(w/2)
-			y = y or math.floor(h/2)
-			--x,y = cnvobj:snap(cnvobj:sCoor2dCoor(x,y))
+			if not x or not y then
+				-- The center of the visible part of the canvas
+				local w,h = GUIFW.getCanvasSize(cnvobj)
+				local cx,cy = cnvobj:sCoor2dCoor(math.floor(w/2),math.floor(h/2))
+				x = x or cx
+				y = y or cy
+			end
 			x,y = cnvobj:snap(x,y)
 		else
 			-- Mouse coordinates on the canvas snapped to the grid
@@ -1217,12 +1217,9 @@ objFuncs = {
 		if not cnvobj or type(cnvobj) ~= "table" or getmetatable(cnvobj).__index ~= objFuncs then
 			return nil,"Not a valid lua-gl object"
 		end
-		-- First check if any operation is happenning then end it
-		local op = cnvobj.op
-		if op and #op > 0 then
-			while op[#op].finish and type(op[#op].finish) == "function" do
-				op[#op].finish()
-			end
+		-- First end any operation in progress
+		if cnvobj.op then
+			events.finishOperations(cnvobj)
 		end
 		cnvobj.drawn = {
 			obj = {ids=0},		-- array of object structures. See structure in objects.lua

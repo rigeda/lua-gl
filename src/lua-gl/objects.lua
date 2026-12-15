@@ -494,7 +494,7 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 			cnvobj:refresh()
 		end
 	end	
-	hid = events.pushHandlers(cnvobj,buttonH,motionH,"moveObj")
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"moveObj",op.finish)
 	op.motion = motionH
 	return opptr
 end
@@ -673,7 +673,7 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 			cnvobj:refresh()
 		end
 	end    
-	hid = events.pushHandlers(cnvobj,buttonH,motionH,"drawObj")
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"drawObj",op.finish)
 	op.motion = motionH
 	-- A single point shape is complete right away. This has to be after the handlers are set up since drawEnd removes them
 	if pts == 1 then
@@ -1109,7 +1109,7 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 		regenConn(cnvobj,rm,grp,connSrc,dragRouter,jsDrag)
 		cnvobj:refresh()
 	end
-	hid = events.pushHandlers(cnvobj,buttonH,motionH,"dragObj")
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"dragObj",op.finish)
 	LOG.get(cnvobj):info(function()
 		local t = {}
 		for i = 1,#grp do t[i] = tostring(grp[i].id) end
