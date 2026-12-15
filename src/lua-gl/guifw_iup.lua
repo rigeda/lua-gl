@@ -261,7 +261,7 @@ function text(ctx,x,y,str)
 end
 
 -- Function to print. Shows the printer dialog and calls drawFunc(ctx) with the page drawing context
-function printDrawing(cnvobj,name,drawFunc)
+function printDrawing(cnvobj,name,drawFunc)	-- the setup of guifw_wx (paper, orientation) is not supported
 	local cdpr = cd.CreateCanvas(cd.PRINTER,name.." -d")
 	if not cdpr then
 		return false

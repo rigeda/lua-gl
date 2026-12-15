@@ -155,10 +155,19 @@ function text(ctx,x,y,str)
 	record(ctx,{op = "text",font = ctx.font,x,y,str})
 end
 
--- Function to print: the page is drawn on an A4 context (portrait, 4 pixels per mm) kept in lastPrint
-function printDrawing(cnvobj,name,drawFunc)
-	local ctx = newContext(840,1188,4)
+-- Function to print: the page is drawn on a context of 4 pixels per mm kept in lastPrint: A4 portrait, or the paper of
+-- setup ({paperW =, paperH = <mm>, landscape =}; the whole paper is printable)
+function printDrawing(cnvobj,name,drawFunc,setup)
+	local pw,ph = 210,297
+	if setup and setup.paperW and setup.paperH then
+		pw,ph = setup.paperW,setup.paperH
+	end
+	if setup and setup.landscape then
+		pw,ph = ph,pw
+	end
+	local ctx = newContext(floor(pw*4+0.5),floor(ph*4+0.5),4)
 	ctx.name = name
+	ctx.setup = setup
 	drawFunc(ctx)
 	M.lastPrint = ctx
 	return true

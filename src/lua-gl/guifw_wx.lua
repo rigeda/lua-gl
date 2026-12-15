@@ -402,8 +402,13 @@ function text(ctx,x,y,str)
 	end
 end
 
--- Function to print. Shows the print dialog and calls drawFunc(ctx) to draw the page
-function printDrawing(cnvobj,name,drawFunc)
+local PAPERS = {A2 = "wxPAPER_A2",A3 = "wxPAPER_A3",A4 = "wxPAPER_A4",A5 = "wxPAPER_A5",LETTER = "wxPAPER_LETTER",
+	LEGAL = "wxPAPER_LEGAL",TABLOID = "wxPAPER_TABLOID"}
+
+-- Function to print. Shows the print dialog and calls drawFunc(ctx) to draw the page. setup (optional) =
+-- {paper = <name>, paperW =, paperH = <mm>, landscape = <boolean>} chooses the paper in the dialog. ctx.paperX and
+-- ctx.paperY are the pixels between the paper's left and top edges and the printable area
+function printDrawing(cnvobj,name,drawFunc,setup)
 	local printout = wx.wxLuaPrintout(name)
 	local err
 	printout.HasPage = function(self,page)
@@ -415,13 +420,32 @@ function printDrawing(cnvobj,name,drawFunc)
 	printout.OnPrintPage = function(self,page)
 		local dc = self:GetDC()
 		local w,h = dc:GetSize()
-		local ok,msg = pcall(drawFunc,contextFromDC(dc,w,h))
+		local ctx = contextFromDC(dc,w,h)
+		pcall(function()
+			local r = self:GetPaperRectPixels()
+			ctx.paperX,ctx.paperY = -r:GetX(),-r:GetY()
+		end)
+		local ok,msg = pcall(drawFunc,ctx)
 		if not ok then
 			err = msg
 		end
 		return true
 	end
-	local printer = wx.wxPrinter()
+	local printer
+	if setup then
+		local pd = wx.wxPrintData()
+		local id = setup.paper and PAPERS[setup.paper:upper()]
+		if id and wx[id] then
+			pd:SetPaperId(wx[id])
+		elseif setup.paperW and setup.paperH then
+			pd:SetPaperId(wx.wxPAPER_NONE)
+			pd:SetPaperSize(wx.wxSize(floor(setup.paperW+0.5),floor(setup.paperH+0.5)))
+		end
+		pd:SetOrientation(setup.landscape and wx.wxLANDSCAPE or wx.wxPORTRAIT)
+		printer = wx.wxPrinter(wx.wxPrintDialogData(pd))
+	else
+		printer = wx.wxPrinter()
+	end
 	local stat = printer:Print(cnvobj.cnv,printout,true)
 	printout:delete()
 	if err then

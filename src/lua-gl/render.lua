@@ -268,6 +268,7 @@ function render(cnvobj,ctx,vp,showGrid)
 	if (type(showGrid) == "boolean" and showGrid) or (type(showGrid) ~= "boolean" and cnvobj.viewOptions.gridVisibility) then
 		drawGrid(ctx,cnvobj,bColor,xm,xmax,ym,ymax,zoom)
 	end
+
 	-- Now loop through the order array to draw every element in order
 	local vAttr = -1		-- Special case number which forces the run of the next visual attributes run
 	local shape,cshape
@@ -373,9 +374,50 @@ function drawingExtent(cnvobj)
 	return xmin,ymin,xmax,ymax
 end
 
+-- Print at a fixed scale: opts = {
+--   mmPerUnit = <number>,		-- mm on paper of one database unit
+--   area = {xmin=,ymin=,xmax=,ymax=},	-- (OPTIONAL) database area whose top left corner goes to the top left corner of the
+--								paper (default: the drawing, centered on the page)
+--   paper = <string>,			-- (OPTIONAL) paper name for the print setup: A0..A5, LETTER, LEGAL, TABLOID
+--   paperW = <number>, paperH = <number>,	-- (OPTIONAL) paper size in mm (portrait), for papers without a name
+--   landscape = <boolean>,		-- (OPTIONAL) paper orientation
+-- }
+-- The backend gives the offset of the printable area from the paper edge (ctx.paperX, ctx.paperY in pixels) when it
+-- knows it, so the area lands where it is on the paper
+local function printScaled(cnvobj,name,opts)
+	local area = opts.area
+	local xmin,ymin,xmax,ymax
+	if area then
+		xmin,ymin,xmax,ymax = area.xmin,area.ymin,area.xmax,area.ymax
+	else
+		xmin,ymin,xmax,ymax = drawingExtent(cnvobj)
+		if not xmin then return false end
+	end
+	return GUIFW.printDrawing(cnvobj,name,function(ctx)
+		local w,h,wm = GUIFW.getContextSize(ctx)
+		local zoom = 1/(opts.mmPerUnit*w/wm)	-- database units per pixel
+		local ox,oy = ctx.paperX or 0,ctx.paperY or 0
+		local xm,ym
+		if area then
+			-- top left of the area at the top left of the paper (ox,oy pixels left and above the printable area)
+			xm = xmin + ox*zoom
+			ym = ymax - (h + oy)*zoom
+		else
+			-- centered on the printable area
+			xm = (xmin+xmax)/2 - w*zoom/2
+			ym = (ymin+ymax)/2 - h*zoom/2
+		end
+		render(cnvobj,ctx,{xmin = xm,xmax = xm+w*zoom-1,ymin = ym},false)
+	end,{paper = opts.paper,paperW = opts.paperW,paperH = opts.paperH,landscape = opts.landscape})
+end
+
 -- Function to print the drawing fitted on the page. The margins are in mm (default 0)
+-- doprint(name, opts) with an options table prints at a fixed scale (see printScaled)
 function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
 	name = name or "Lua-GL drawing"
+	if type(marginLeft) == "table" then
+		return printScaled(cnvobj,name,marginLeft)
+	end
 	marginLeft,marginRight,marginUp,marginDown = marginLeft or 0,marginRight or 0,marginUp or 0,marginDown or 0
 	-- Figure out the extent of the drawing
 	local xmin,ymin,xmax,ymax = drawingExtent(cnvobj)

@@ -583,6 +583,17 @@ scenario("print",function()
 	ok,e = pcall(cnvobj.doprint,cnvobj,"test",10,10,10,10)
 	L("doprint",ok,ok and "" or tostring(e):match("[^\n]*"))
 	undoRedirect()
+	-- At a fixed scale: 0.254 mm per unit, the area's top left at the paper's top left
+	undoRedirect = B.redirectPrint(OUT.."/99_print_scaled")
+	ok,e = pcall(cnvobj.doprint,cnvobj,"test",{mmPerUnit = 0.254,area = {xmin = 0,ymin = 0,xmax = 1000,ymax = 500},
+		paper = "A4",paperW = 210,paperH = 297,landscape = true})
+	L("doprint scaled",ok,ok and "" or tostring(e):match("[^\n]*"))
+	local GUIFW = require("lua-gl.guifw")
+	local lp = GUIFW.lastPrint
+	if lp and lp.zoom then
+		L("scaled page",lp.w,lp.h,string.format("%.4f %.2f %.2f",lp.zoom,lp.xm,lp.ym))
+	end
+	undoRedirect()
 end)
 
 -- 7. getVisualAttr on every object and segment (the Demo selection calls it)
