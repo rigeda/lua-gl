@@ -548,7 +548,7 @@ objFuncs = {
 		if #objList == 0 then
 			return conn.moveSegment(cnvobj,segList,offx,offy)
 		elseif #segList == 0 then
-			return objects.moveObj(cnvobj,objList,offx,offy)
+			return objects.moveObj(cnvobj,objList,offx,offy,nogroup)
 		end
 		-- Setup undo
 		local key = utility.undopre(cnvobj)
@@ -764,9 +764,9 @@ objFuncs = {
 		end
 		-- If these are all objects or all segments then just redirect
 		if #objList == 0 then
-			return conn.dragSegment(cnvobj,segList,offx,offy)
+			return conn.dragSegment(cnvobj,segList,offx,offy,finalRouter,jsFinal,dragRouter,jsDrag)
 		elseif #segList == 0 then
-			return objects.dragObj(cnvobj,objList,offx,offy)
+			return objects.dragObj(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFinal,nogroup)
 		end
 		
 		-- Setup undo
