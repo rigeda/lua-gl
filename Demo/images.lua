@@ -994,4 +994,58 @@ images.attachObj = rgba{
 	}
 }
 
+
+-- Images drawn with wx: zoom and terminal buttons
+-- Function to make a 32x32 image by drawing on it with draw(dc). Magenta is the transparent color
+local function drawn(draw)
+	local bmp = wx.wxBitmap(32,32,24)
+	local dc = wx.wxMemoryDC()
+	dc:SelectObject(bmp)
+	dc:SetBackground(wx.wxBrush(wx.wxColour(255,0,255),wx.wxBRUSHSTYLE_SOLID))
+	dc:Clear()
+	draw(dc)
+	dc:SelectObject(wx.wxNullBitmap)
+	dc:delete()
+	bmp:SetMask(wx.wxMask(bmp,wx.wxColour(255,0,255)))
+	return bmp
+end
+
+-- A magnifier with mark(dc) drawn in the lens (center 13,13)
+local function magnifier(mark)
+	return drawn(function(dc)
+		dc:SetPen(wx.wxPen(wx.wxColour(80,80,80),5,wx.wxPENSTYLE_SOLID))
+		dc:DrawLine(21,21,29,29)
+		dc:SetPen(wx.wxPen(wx.wxColour(60,60,60),2,wx.wxPENSTYLE_SOLID))
+		dc:SetBrush(wx.wxBrush(wx.wxColour(220,235,255),wx.wxBRUSHSTYLE_SOLID))
+		dc:DrawCircle(13,13,11)
+		mark(dc)
+	end)
+end
+
+images.zoomIn = magnifier(function(dc)
+	dc:SetPen(wx.wxPen(wx.wxColour(0,0,0),3,wx.wxPENSTYLE_SOLID))
+	dc:DrawLine(7,13,20,13)
+	dc:DrawLine(13,7,13,20)
+end)
+
+images.zoomOut = magnifier(function(dc)
+	dc:SetPen(wx.wxPen(wx.wxColour(0,0,0),3,wx.wxPENSTYLE_SOLID))
+	dc:DrawLine(7,13,20,13)
+end)
+
+images.zoomReset = magnifier(function(dc)
+	dc:SetFont(wx.wxFont(wx.wxSize(0,10),wx.wxFONTFAMILY_SWISS,wx.wxFONTSTYLE_NORMAL,wx.wxFONTWEIGHT_BOLD,false,""))
+	dc:SetTextForeground(wx.wxColour(0,0,0))
+	local w,h = dc:GetTextExtent("1:1")
+	dc:DrawText("1:1",13-w//2,13-h//2)
+end)
+
+images.terminal = drawn(function(dc)
+	dc:SetPen(wx.wxPen(wx.wxColour(60,60,60),2,wx.wxPENSTYLE_SOLID))
+	dc:SetBrush(wx.wxBrush(wx.wxColour(30,30,30),wx.wxBRUSHSTYLE_SOLID))
+	dc:DrawRoundedRectangle(2,4,28,24,3)
+	dc:SetFont(wx.wxFont(wx.wxSize(0,14),wx.wxFONTFAMILY_TELETYPE,wx.wxFONTSTYLE_NORMAL,wx.wxFONTWEIGHT_BOLD,false,""))
+	dc:SetTextForeground(wx.wxColour(0,220,0))
+	dc:DrawText(">_",6,9)
+end)
 return images

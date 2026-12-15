@@ -154,6 +154,10 @@ GUI.toolbar.buttons = {
 	groupButton = button{image=images.group,tip="Group Objects"},
 	portButton = button{image=images.port,tip="Add Port"},
 	refreshButton = button{image="wxART_REFRESH",tip="Refresh Screen"},
+	zoomInButton = button{image=images.zoomIn,tip="Zoom in (])"},
+	zoomOutButton = button{image=images.zoomOut,tip="Zoom out ([)"},
+	zoomResetButton = button{image=images.zoomReset,tip="Reset the zoom and position to the start view"},
+	terminalButton = button{image=images.terminal,tip="Show the Lua terminal"},
 	connButton = button{image=images.connector,tip="Draw connector"},
 	connModeList = {
 		control = nil,	-- the wxChoice, made below
@@ -197,6 +201,9 @@ addButtons(GUI.toolbar.top,{
 	B.xygrid,
 	B.showBlockingRect,
 	B.refreshButton,
+	B.zoomInButton,
+	B.zoomOutButton,
+	B.zoomResetButton,
 	B.copyButton,
 	B.delButton,
 	B.checkButton,
@@ -204,6 +211,7 @@ addButtons(GUI.toolbar.top,{
 	B.undoButton,
 	B.redoButton,
 	B.connModeList,
+	B.terminalButton,
 })
 
 GUI.toolbar.right = wx.wxToolBar(GUI.mainDlg,wx.wxID_ANY,wx.wxDefaultPosition,wx.wxDefaultSize,wx.wxTB_VERTICAL+wx.wxTB_FLAT+wx.wxTB_NODIVIDER)

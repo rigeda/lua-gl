@@ -1331,6 +1331,59 @@ local function rotateFlip(para)
 	end
 end
 
+-- Zoom: the view is changed by the factor f (more than 1 zooms in) keeping its center in the center
+local function zoomBy(f)
+	local vp = cnvobj.viewPort
+	local xm,xmax,ym,ymax = cnvobj:viewportPara(vp)
+	local w,h = xmax-xm+1,ymax-ym+1
+	local nw,nh = w/f,h/f
+	if nw < 20 then
+		return	-- Do not zoom in further than 20 units across the view
+	end
+	local cx,cy = xm+w/2,ym+h/2
+	vp.xmin = math.floor(cx-nw/2)
+	vp.xmax = math.floor(cx+nw/2)-1
+	vp.ymin = math.floor(cy-nh/2)
+	cnvobj:refresh()
+end
+
+local ZOOMFACTOR = 1.5
+function zoomIn()
+	zoomBy(ZOOMFACTOR)
+end
+
+function zoomOut()
+	zoomBy(1/ZOOMFACTOR)
+end
+
+-- Back to the start view: 1 database unit per pixel with the origin at the bottom left
+function zoomReset()
+	cnvobj.viewPort = {
+		xmin = 0,
+		ymin = 0,
+		xmax = cnvobj.width-1
+	}
+	cnvobj:refresh()
+end
+
+function GUI.toolbar.buttons.zoomInButton:action()
+	zoomIn()
+end
+
+function GUI.toolbar.buttons.zoomOutButton:action()
+	zoomOut()
+end
+
+function GUI.toolbar.buttons.zoomResetButton:action()
+	zoomReset()
+end
+
+-- Show the terminal window (closing it only hides it)
+function GUI.toolbar.buttons.terminalButton:action()
+	LTframe:Show(true)
+	LTframe:Raise()
+end
+
 -- Key press handler. c is the key code (letters in lower case unless shift is pressed). Returns true if the key was used
 local K = {
 	LEFT = wx.WXK_LEFT,
@@ -1400,34 +1453,11 @@ local function keyPress(c)
 		cnvobj:refresh()				
 		return true 
 	elseif c == K.bracketleft then
-		-- Zoom out with the center remaining in the center
-		local zoomFac = 1.5
-		local vp = cnvobj.viewPort
-		local xm,xmax,ym,ymax,zoom = cnvobj:viewportPara(vp)
-		local dx = math.floor(zoom/zoomFac*cnvobj.width)
-		dx = math.floor((dx-(xmax-xm+1))/2)
-		local dy = math.floor(zoom/zoomFac*cnvobj.height)
-		dy = math.floor((dy-(ymax-ym+1))/2)
-		vp.ymin = vp.ymin-dy
-		vp.xmax = vp.xmax+dx
-		vp.xmin = vp.xmin-dx
-		
-		cnvobj:refresh()				
-		return true 
+		zoomOut()
+		return true
 	elseif c == K.bracketright then
-		-- Zoom in with the center remaining in the center
-		local zoomFac = 1.5
-		local vp = cnvobj.viewPort
-		local xm,xmax,ym,ymax,zoom = cnvobj:viewportPara(vp)
-		local dx = math.floor(zoom*zoomFac*cnvobj.width)
-		dx = math.floor((xmax-xm+1-dx)/2)
-		local dy = math.floor(zoom*zoomFac*cnvobj.height)
-		dy = math.floor((ymax-ym+1-dy)/2)
-		vp.ymin = vp.ymin+dy
-		vp.xmax = vp.xmax-dx
-		vp.xmin = vp.xmin+dx
-		cnvobj:refresh()				
-		return true 
+		zoomIn()
+		return true
 	elseif c == K.ESC then
 		-- Check if any operation is going on
 		if #op > 0 then
