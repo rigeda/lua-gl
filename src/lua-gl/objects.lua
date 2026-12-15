@@ -519,8 +519,12 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 			return nil,msg
 		end
 	end
-	-- Setup undo
-	local key = utility.undopre(cnvobj)
+	if attr then
+		local stat,msg = utility.validateVisualAttr(attr)
+		if not stat then
+			return nil,msg
+		end
+	end
 	-- pts is the number of pts of the shape
 	local pts = M[shape].pts
 	-- Check whether this is an interactive move or not
@@ -528,15 +532,15 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 	if type(coords) ~= "table" then
 		interactive = true
 	end
-	
+
 	local objs = cnvobj.drawn.obj	-- All drawn objects data structure
 	local rm = cnvobj.rM
-	
+
 	if not interactive then
 		-- Validate the coords table
 		local x,y = {},{}
 		for i = 1,pts do
-			if not coords[i].x or type(coords[i].x) ~= "number" or not coords[i].y or type(coords[i].y) ~= "number" then
+			if type(coords[i]) ~= "table" or type(coords[i].x) ~= "number" or type(coords[i].y) ~= "number" then
 				return nil, "Coordinates not given"
 			end
 			-- Take care of coordinate snapping
@@ -546,6 +550,8 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 		if not stat then
 			return nil,msg
 		end
+		-- Setup undo
+		local key = utility.undopre(cnvobj)
 		-- Draw the object by adding it to the data structures
 		local t = {}
 		t.id = "O"..tostring(objs.ids + 1)
@@ -574,7 +580,9 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 		return t
 	end
 	-- Setup the interactive draw
-	
+
+	-- Setup undo
+	local key = utility.undopre(cnvobj)
 	local hid	-- ID of the mouse event handlers of this operation
 	
 	local opptr
