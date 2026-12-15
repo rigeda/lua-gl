@@ -524,6 +524,24 @@ scenario("fills",function()
 end)
 
 -- 6. Printing: the printer is redirected to an image file
+scenario("highlight",function()
+	fresh()
+	local o = cnvobj:drawObj("RECT",{{x=50,y=50},{x=150,y=150}})
+	local t = cnvobj:drawObj("TEXT",{{x=200,y=100}},{text="High"})
+	local fr = cnvobj:drawObj("FILLEDRECT",{{x=300,y=50},{x=400,y=150}})
+	cnvobj:drawObj("ELLIPSE",{{x=450,y=50},{x=550,y=150}})
+	cnvobj:drawConnector({{start_x=50,start_y=250,end_x=400,end_y=250}})
+	local before = cnvobj:save()
+	for _,it in ipairs{o,t,fr,cnvobj.drawn.conn[1]} do
+		cnvobj:highlight(it,{255,0,255})
+	end
+	snapshot("highlight")
+	L("highlight not saved",cnvobj:save() == before)
+	cnvobj:highlight(o,nil)
+	cnvobj:clearHighlights()
+	snapshot("highlight_cleared")
+end)
+
 scenario("print",function()
 	fresh()
 	local undoRedirect = B.redirectPrint(OUT.."/99_print")

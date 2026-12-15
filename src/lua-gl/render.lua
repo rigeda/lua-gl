@@ -20,6 +20,7 @@ local floor = math.floor
 local abs = math.abs
 local huge = math.huge
 local setmetatable = setmetatable
+local pairs = pairs
 
 local M = {}
 package.loaded[...] = M
@@ -193,6 +194,39 @@ local function drawGrid(ctx,cnvobj,bColor,xmin,xmax,ymin,ymax,zoom)
 end
 
 -- Filled attribute functions to draw the junctions in the color of the connector, cached per connector attribute table
+-- Highlighted drawing: cnvobj.highlights maps an item (object, connector or segment) to a color. The item is drawn
+-- with its attributes and that color. It is only display: it is not saved and not recorded for undo.
+local highlightShapes = setmetatable({},{__mode="k"})	-- shape structure -> {[color key] = highlighted shape structure}
+local highlightNum = 100000		-- vAttr numbers of the highlighted shape structures
+local function highlighted(shape,color)
+	local byColor = highlightShapes[shape]
+	if not byColor then
+		byColor = {}
+		highlightShapes[shape] = byColor
+	end
+	local key = color[1]..","..color[2]..","..color[3]
+	local hs = byColor[key]
+	if not hs then
+		local a = {}
+		for k,v in pairs(shape.attr) do
+			a[k] = v
+		end
+		a.color = color
+		local f
+		if a.typeface then
+			f = GUIFW.getTextAttrFunc(a)
+		elseif a.bopa then
+			f = GUIFW.getFilledObjAttrFunc(a)
+		else
+			f = GUIFW.getNonFilledObjAttrFunc(a)
+		end
+		highlightNum = highlightNum + 1
+		hs = {vAttr = highlightNum,visualAttr = f,attr = a}
+		byColor[key] = hs
+	end
+	return hs
+end
+
 local junctionAttr = setmetatable({},{__mode="k"})
 
 local function getJunctionAttr(cshape)
@@ -242,12 +276,17 @@ function render(cnvobj,ctx,vp,showGrid)
 	local segs,s
 	local juncs
 	local conn = shapes.CONN
+	local hl = cnvobj.highlights or {}
+	local hc
 	for i = 1,#order do
 		item = order[i].item
 		if order[i].type == "object" then
 			-- This is an object
 			-- Run the visual attributes
 			shape = attr.visualAttr[item] or shapes[item.shape]	-- validity is not checked for the registered shape structure
+			if hl[item] then
+				shape = highlighted(shape,hl[item])
+			end
 			if vAttr == -1 or vAttr ~= shape.vAttr then
 				vAttr = shape.vAttr
 				shape.visualAttr(ctx,zoom)
@@ -256,6 +295,9 @@ function render(cnvobj,ctx,vp,showGrid)
 		else
 			-- This is a connector
 			cshape = attr.visualAttr[item] or conn
+			if hl[item] then
+				cshape = highlighted(cshape,hl[item])
+			end
 			if vAttr == -1 or vAttr ~= cshape.vAttr then
 				vAttr = cshape.vAttr
 				cshape.visualAttr(ctx,zoom)
@@ -264,6 +306,10 @@ function render(cnvobj,ctx,vp,showGrid)
 			for j = 1,#segs do
 				s = segs[j]
 				shape = attr.visualAttr[s] or conn
+				hc = hl[s] or hl[item]
+				if hc then
+					shape = highlighted(shape,hc)
+				end
 				if vAttr == -1 or vAttr ~= shape.vAttr then
 					vAttr = shape.vAttr
 					shape.visualAttr(ctx,zoom)

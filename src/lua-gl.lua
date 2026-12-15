@@ -1238,6 +1238,7 @@ objFuncs = {
 		}
 		cnvobj.drawndiff = nil	-- key that holds the last action on the drawn table diff (See tableUtils [https://github.com/aryajur/tableUtils)] diffTable)
 					-- drawndiff is not changed or used by lua-gl library
+		cnvobj.highlights = nil	-- highlighted items (display only)
 		cnvobj.undoState = nil	-- undo recording state of this canvas (see utility.lua). Reset since the drawn table is new.
 		cnvobj.hook = {ids=0}	-- Array of hook structure. See structure of hook in hooks.lua
 		-- .op is a member table used for holding temporary data and setting up modes of operation of the canvas
@@ -1516,6 +1517,16 @@ objFuncs = {
 		return t
 	end)(),
 	
+	-- Highlight an item (object, connector or segment structure) with a color {r,g,b}, or remove its highlight with
+	-- color nil. Only the display changes: highlights are not saved and not recorded for undo. Refresh to see it.
+	highlight = function(cnvobj,item,color)
+		cnvobj.highlights = cnvobj.highlights or setmetatable({},{__mode="k"})
+		cnvobj.highlights[item] = color
+	end,
+	clearHighlights = function(cnvobj)
+		cnvobj.highlights = nil
+	end,
+
 	-----UTILITY------------
 	snap = function(cnvobj,x,y)
 		local grdx,grdy = cnvobj.grid.snapGrid and cnvobj.grid.grid_x or 1, cnvobj.grid.snapGrid and cnvobj.grid.grid_y or 1
