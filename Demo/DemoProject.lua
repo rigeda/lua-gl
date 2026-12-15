@@ -1,9 +1,10 @@
 
 require("submodsearcher")
-require("iuplua")	-- before lua-gl so that lua-gl uses its IUP backend
+require("wx")	-- before lua-gl so that lua-gl uses its wx backend
 local LGL = require("lua-gl")
 local tu = require("tableUtils")
-local fd = require("iupcFocusDialog")
+local form = require("form")
+local pickList = require("pickList")
 
 local sel = require("selection")
 local unre = require("undoredo")
@@ -11,25 +12,36 @@ local comp = require("component")
 local GUI = require("GUIStructures")
 local netobj = require("netobj")
 
-require("iupluaimglib")
-iup.ImageLibOpen()
-iup.SetGlobal("IMAGESTOCKSIZE","32")
 
 -------------<<<<<<<<<<< ##### LuaTerminal ##### >>>>>>>>>>>>>-------------
-require("iuplua_scintilla")
-local LT = require("LuaTerminalIUP")	-- last IUP version of LuaTerminal (the installed one is wx only)
+local LT = require("LuaTerminal")
 LT.USESCINTILLA = true
 
--- Create terminal
-local LTdlg = iup.dialog{
-	iup.vbox{
-		LT.newTerm(_ENV,true)--,"testlog.txt")
-	}; 
-	title="LuaTerminal", 
-	size="QUARTERxQUARTER",
-	icon = GUI.images.appIcon
-}
-LTdlg:showxy(iup.RIGHT, iup.LEFT)
+-- The terminal is in its own window. Its print, io.write and io.read replace the global ones.
+-- Closing the terminal window only hides it; it is destroyed with the main window.
+local LTframe = wx.wxFrame(wx.NULL,wx.wxID_ANY,"LuaTerminal",wx.wxDefaultPosition,wx.wxSize(700,400))
+do
+	local term
+	term,print,io.write,io.read = LT.newTerm(LTframe,_ENV,true)
+	local sizer = wx.wxBoxSizer(wx.wxVERTICAL)
+	sizer:Add(term.term,1,wx.wxEXPAND)
+	LTframe:SetSizer(sizer)
+	local icon = wx.wxIcon()
+	icon:CopyFromBitmap(GUI.images.appIcon)
+	LTframe:SetIcon(icon)
+	LTframe:Connect(wx.wxEVT_CLOSE_WINDOW,function(event)
+		if event:CanVeto() then
+			LTframe:Show(false)
+			event:Veto()
+		else
+			event:Skip()
+		end
+	end)
+	-- On the right of the screen
+	local ds = wx.wxGetDisplaySize()
+	LTframe:SetPosition(wx.wxPoint(ds:GetWidth()-720,20))
+	LTframe:Show(true)
+end
 -------------<<<<<<<<<<< ##### LuaTerminal End ##### >>>>>>>>>>>>>-------------
 
 -------------<<<<<<<<<<< ##### Logging ##### >>>>>>>>>>>>>-------------
@@ -67,8 +79,9 @@ cnvobj = LGL.new{
 	showBlockingRect = true,
 	--usecrouter = true,
 	logger = logger,
+	parent = GUI.mainArea,	-- the wx window the canvas is in
 }
-GUI.mainArea:append(cnvobj.cnv)
+GUI.addCanvas(cnvobj.cnv)
 
 -- To track interactive operations
 -- op has the following keys"
@@ -146,19 +159,13 @@ end
 
 -- TO save data to file
 function GUI.toolbar.buttons.saveButton:action()
-	local fileDlg = iup.filedlg{
-		dialogtype = "SAVE",
-		extfilter = "Demo Files|*.dia",
-		title = "Select file to save drawing...",
-		extdefault = "dia"
-	} 
-	fileDlg:popup(iup.CENTER, iup.CENTER)
-	if fileDlg.status == "-1" then
+	local fileName = GUI.fileDialog("SAVE","Select file to save drawing...")
+	if not fileName then
 		return
 	end
 	local lgl = cnvobj:save()
 	local comps = tu.t2sr(comp.saveComponents())
-	local f = io.open(fileDlg.value,"w+")
+	local f = io.open(fileName,"w+")
 	f:write("lgl=[["..lgl.."]]\ncomps=[["..comps.."]]")
 	f:close()
 end
@@ -204,8 +211,12 @@ end
 
 -- Change the grid action
 function GUI.toolbar.buttons.xygrid:action()
-	local ret,x,y = iup.GetParam("Enter the Grid Size",nil,"X Grid%i{The grid size in X dimension}\nY Grid%i{The grid size in Y dimension}\n",cnvobj.grid.grid_x,cnvobj.grid.grid_y)
-	if ret and x > 0 and y > 0 then
+	local v = form.ask(GUI.mainDlg,"Enter the Grid Size",{
+			{label = "X Grid",kind = "int",min = 1,value = cnvobj.grid.grid_x},
+			{label = "Y Grid",kind = "int",min = 1,value = cnvobj.grid.grid_y},
+		})
+	local x,y = v and v[1],v and v[2]
+	if v and x > 0 and y > 0 then
 		cnvobj.grid.grid_x = x
 		cnvobj.grid.grid_y = y
 		cnvobj:refresh()
@@ -318,17 +329,11 @@ end
 ]]
 function GUI.toolbar.buttons.loadButton:action()
 	local comps,stat,msg,IDMAP
-	local fileDlg = iup.filedlg{
-		dialogtype = "OPEN",
-		extfilter = "Demo Files|*.dia",
-		title = "Select file to load drawing...",
-		extdefault = "dia"
-	} 
-	fileDlg:popup(iup.CENTER, iup.CENTER)
-	if fileDlg.status == "-1" then
+	local fileName = GUI.fileDialog("OPEN","Select file to load drawing...")
+	if not fileName then
 		return
 	end
-	local f = io.open(fileDlg.value,"r")
+	local f = io.open(fileName,"r")
 	local s = f:read("*a")
 	f:close()
 	local env = {}
@@ -337,17 +342,14 @@ function GUI.toolbar.buttons.loadButton:action()
 	
 	if not stat then
 		print("Error loading file...")
-		local dlg = iup.messagedlg{dialogtype="ERROR",title = "Error loading file...",value = "File cannot be loaded.\n"..msg}
-		dlg:popup()
+		GUI.errorMessage("Error loading file...","File cannot be loaded.\n"..msg)
 	else
 		local lgl = env.lgl
 		local cont = true
 		if env.comps then
 			comps = tu.s2tr(env.comps)
 			if not comps then
-				local dlg = iup.messagedlg{dialogtype="ERROR",title = "Error loading file...",value = "Components cannot be loaded.\n"..msg}
-				dlg:popup()
-				resumeSel()
+				GUI.errorMessage("Error loading file...","Components cannot be loaded.\n"..tostring(msg))
 				cont = false
 			end
 		end
@@ -357,8 +359,7 @@ function GUI.toolbar.buttons.loadButton:action()
 				--local stat,msg = cnvobj:load(s,450,300)	-- Non interactive load at the given coordinate
 				if not stat then
 					print("Error loading file: ",msg)
-					local dlg = iup.messagedlg{dialogtype="ERROR",title = "Error loading file...",value = "File cannot be loaded.\n"..msg}
-					dlg:popup()
+					GUI.errorMessage("Error loading file...","File cannot be loaded.\n"..msg)
 					return "STOP"
 				end
 				return true	-- To set op mode to LUAGL
@@ -381,18 +382,12 @@ end
 
 -- To load data from a file
 function GUI.toolbar.buttons.addComponentButton:action()
-	local fileDlg,stat,msg,IDMAP,lgl
-	fileDlg = iup.filedlg{
-		dialogtype = "OPEN",
-		extfilter = "Demo Files|*.dia",
-		title = "Select file to load linked component...",
-		extdefault = "dia"
-	} 
-	fileDlg:popup(iup.CENTER, iup.CENTER)
-	if fileDlg.status == "-1" then
+	local fileName,stat,msg,IDMAP,lgl
+	fileName = GUI.fileDialog("OPEN","Select file to load linked component...")
+	if not fileName then
 		return
 	end
-	local f = io.open(fileDlg.value,"r")
+	local f = io.open(fileName,"r")
 	local s = f:read("*a")
 	f:close()
 	local env = {}
@@ -401,8 +396,7 @@ function GUI.toolbar.buttons.addComponentButton:action()
 	
 	if not stat then
 		print("Error loading file...")
-		local dlg = iup.messagedlg{dialogtype="ERROR",title = "Error loading file...",value = "File cannot be loaded.\n"..msg}
-		dlg:popup()
+		GUI.errorMessage("Error loading file...","File cannot be loaded.\n"..msg)
 	else
 		lgl = env.lgl
 		-- Ignore any comps inside comps since nested comps provide no advantage just more complexity
@@ -411,8 +405,7 @@ function GUI.toolbar.buttons.addComponentButton:action()
 			--local stat,msg = cnvobj:load(s,450,300)	-- Non interactive load at the given coordinate
 			if not stat then
 				print("Error loading file: ",msg)
-				local dlg = iup.messagedlg{dialogtype="ERROR",title = "Error loading file...",value = "File cannot be loaded.\n"..msg}
-				dlg:popup()
+				GUI.errorMessage("Error loading file...","File cannot be loaded.\n"..msg)
 				return "STOP"
 			end
 			return true	-- To set op mode to LUAGL
@@ -420,7 +413,7 @@ function GUI.toolbar.buttons.addComponentButton:action()
 		local function cb2()
 			-- Add the items in the components table
 			if IDMAP then
-				local file = fileDlg.value
+				local file = fileName
 				local c = comp.newComponent(file,lgl,msg,IDMAP)	-- msg contains the list of items in load
 																-- IDMAP contains the ID mapping from file data to drawn data
 			end			
@@ -592,35 +585,33 @@ end
 -- Draw text object
 function GUI.toolbar.buttons.textButton:action()
 	local c = cnvobj.viewOptions.constants
+	-- The alignments in the order shown in the list
+	local alignList = {"north","south","east","west","north east","north west","south east","south west","center","base left","base center","base right"}
 	local align = {
 		north = c.NORTH,
-		south = c.SOUTH, 
+		south = c.SOUTH,
 		east = c.EAST,
 		west = c.WEST,
-		["north east"] = c.NORTH_EAST, 
-		["north west"] = c.NORTH_WEST, 
-		["south east"] = c.SOUTH_EAST, 
-		["south west"] = c.SOUTH_WEST, 
-		["center"] = c.CENTER, 
-		["base left"] = c.BASE_LEFT, 
-		["base center"] = c.BASE_CENTER, 
+		["north east"] = c.NORTH_EAST,
+		["north west"] = c.NORTH_WEST,
+		["south east"] = c.SOUTH_EAST,
+		["south west"] = c.SOUTH_WEST,
+		["center"] = c.CENTER,
+		["base left"] = c.BASE_LEFT,
+		["base center"] = c.BASE_CENTER,
 		["base right"] = c.BASE_RIGHT
 	}
-	local alignList = {}
-	local asi
-	for k,v in pairs(align) do
-		alignList[#alignList + 1] = k
-		if k == "base right" then
-			asi = #alignList - 1
-		end
-	end
-	local ret, text, font, color,as,ori = iup.GetParam("Enter Text information",nil,
-		"Text: %m\n"..
-		"Font: %n\n"..
-		"Color: %c{Color Tip}\n"..
-		"Alignment: %l|"..table.concat(alignList,"|").."|\n"..
-		"Orientation: %a[0,360]\n","","Courier, 12","0 0 0",asi,0)
-	if ret then
+	local DEFAULTALIGN = 12	-- base right
+	local defaultFont = wx.wxFont(12,wx.wxFONTFAMILY_TELETYPE,wx.wxFONTSTYLE_NORMAL,wx.wxFONTWEIGHT_NORMAL,false,"Courier New")
+	local v = form.ask(GUI.mainDlg,"Enter Text information",{
+			{label = "Text",kind = "multiline",value = ""},
+			{label = "Font",kind = "font",value = defaultFont},
+			{label = "Color",kind = "colour",value = {0,0,0}},
+			{label = "Alignment",kind = "choice",options = alignList,value = DEFAULTALIGN},
+			{label = "Orientation (degrees)",kind = "int",min = 0,max = 360,value = 0},
+		})
+	if v then
+		local text,font,color,as,ori = v[1],v[2],v[3],v[4],v[5]
 		local opptrlgl
 		local function cb()
 			-- Create a representation of the text at the location of the mouse pointer and then start its move
@@ -628,17 +619,16 @@ function GUI.toolbar.buttons.textButton:action()
 			local refX,refY = cnvobj:snap(cnvobj:sCoor2dCoor(cnvobj:getMouseOnCanvas()))
 			local o = cnvobj:drawObj("TEXT",{{x=refX,y=refY}},{text=text})
 			-- If the formatting is not the same as the default then add a formatting attribute for the text
-			if color ~= "0 0 0" or font ~= "Courier, 12" or as ~= "base right" or ori ~= 0 then
-				local typeface,style,size = font:match("(.-),([%a%s]*)%s*([+-]?%d+)$")
-				size = cnvobj:fontPt2Pixel(tonumber(size))
-				style = "" and c.PLAIN or style
-				local clr = {}
-				clr[1],clr[2],clr[3] = color:match("(%d%d*)%s%s*(%d%d*)%s%s*(%d%d*)")
-				clr[1] = tonumber(clr[1])
-				clr[2] = tonumber(clr[2])
-				clr[3] = tonumber(clr[3])
+			local style = c.PLAIN
+			if font:GetWeight() >= wx.wxFONTWEIGHT_BOLD then style = style + c.BOLD end
+			if font:GetStyle() ~= wx.wxFONTSTYLE_NORMAL then style = style + c.ITALIC end
+			if font:GetUnderlined() then style = style + c.UNDERLINE end
+			if font:GetStrikethrough() then style = style + c.STRIKEOUT end
+			local isDefault = color[1] == 0 and color[2] == 0 and color[3] == 0 and as == DEFAULTALIGN and ori == 0 and
+				style == c.PLAIN and font:GetFaceName() == defaultFont:GetFaceName() and font:GetPointSize() == defaultFont:GetPointSize()
+			if not isDefault then
 				-- Also add the attribute to the object
-				o.vattr = {color = clr,typeface = typeface, style = style,size=size,align=align[alignList[as+1]],orient = ori}
+				o.vattr = {color = color,typeface = font:GetFaceName(),style = style,size = cnvobj:fontPt2Pixel(font:GetPointSize()),align = align[alignList[as]],orient = ori}
 				cnvobj.attributes.visualAttr[o] = {
 					visualAttr = cnvobj.getTextAttrFunc(o.vattr),
 					vAttr = -1	-- Unique attribute not stored in the bank
@@ -658,12 +648,14 @@ function GUI.toolbar.buttons.textButton:action()
 end
 
 function GUI.toolbar.buttons.printButton:action()
-	local ret, mL, mR, mU,mD = iup.GetParam("Enter Print Information",nil,
-	"Margin Left (mm): %i\n"..
-	"Margin Right (mm): %i\n"..
-	"Margin Up (mm): %i\n"..
-	"Margin Down (mm): %i\n",10,10,10,10)
-	if ret then
+	local v = form.ask(GUI.mainDlg,"Enter Print Information",{
+			{label = "Margin Left (mm)",kind = "int",value = 10},
+			{label = "Margin Right (mm)",kind = "int",value = 10},
+			{label = "Margin Up (mm)",kind = "int",value = 10},
+			{label = "Margin Down (mm)",kind = "int",value = 10},
+		})
+	if v then
+		local mL,mR,mU,mD = v[1],v[2],v[3],v[4]
 		cnvobj:doprint("Lua-GL diagram",mL,mR,mU,mD)
 	end
 end
@@ -808,37 +800,14 @@ function GUI.toolbar.buttons.attachObj:action()
 			end
 			if #segs > 1 or #segs[1].seg > 1 then
 				-- We need to give the option to select which segment
-				local list = iup.flatlist{bgcolor=iup.GetGlobal("DLGBGCOLOR"),visiblelines = #segs,visiblecolumns=15}
-				function list:k_any(c)
-					return iup.CONTINUE
-				end
-				local doneButton = iup.flatbutton{title = "DONE",expand="HORIZONTAL"}
-				local seldlg = iup.dialog{iup.vbox{list,doneButton};border="NO",resize="NO",minbox="NO",menubox="NO"}
-				function seldlg:k_any(c)
-					if c == iup.K_ESC then
-						-- Hide the dialog
-						seldlg:hide()
-						unre.doUndo(true)	-- Skip Redo
-						-- Undo the entire operation
-						return iup.IGNORE
-					end
-					return iup.IGNORE
-				end
-				local li = 0
+				local items = {}
 				for j = 1,#segs do
 					for k = 1,#segs[j].seg do
-						li = li + 1
-						list[tostring(li)] = "Connector: "..segs[j].conn.." Segment: "..segs[j].seg[k]
+						items[#items + 1] = "Connector: "..segs[j].conn.." Segment: "..segs[j].seg[k]
 					end
 				end
-				local done
-				local function getSelected()
-					if not done then
-						done = true	-- To make it run only once
-					else
-						return
-					end
-					local val = list.value
+				-- val is the 1 based index of the picked item (0 for none)
+				local function getSelected(val)
 					val = tonumber(val)
 					if val and val ~= 0 then
 						-- This is a connector segment
@@ -860,14 +829,12 @@ function GUI.toolbar.buttons.attachObj:action()
 					end		-- if val ~= 0 then ends
 					attach()
 				end		-- local function getSelected() ends
-				local gx,gy = iup.GetGlobal("CURSORPOS"):match("^(-?%d%d*)x(-?%d%d*)$")
-				gx,gy = tonumber(gx),tonumber(gy)
-				--print("Showing selection dialog at "..gx..","..gy)
-				function doneButton:flat_action()
-					seldlg:hide()
-					getSelected()
-				end
-				fd.popup(seldlg,gx,gy,getSelected)
+				pickList.popup(GUI.mainDlg,items,{
+						onDone = getSelected,
+						onCancel = function()
+							unre.doUndo(true)	-- Skip Redo. Undo the entire operation
+						end
+					})
 			else
 				attach()
 			end
@@ -1364,8 +1331,17 @@ local function rotateFlip(para)
 	end
 end
 
--- Key press handler
-function GUI.mainDlg:k_any(c)
+-- Key press handler. c is the key code (letters in lower case unless shift is pressed). Returns true if the key was used
+local K = {
+	LEFT = wx.WXK_LEFT,
+	RIGHT = wx.WXK_RIGHT,
+	UP = wx.WXK_UP,
+	DOWN = wx.WXK_DOWN,
+	ESC = wx.WXK_ESCAPE,
+	bracketleft = string.byte("["),
+	bracketright = string.byte("]"),
+}
+local function keyPress(c)
 	--print("Key pressed MAIN DIALOG")
 	if c < 255 then
 		print("Pressed "..string.char(c))
@@ -1378,10 +1354,10 @@ function GUI.mainDlg:k_any(c)
 		}
 		if map[string.char(c)] then
 			rotateFlip(map[string.char(c)])
-			return iup.IGNORE 
+			return true 
 		end
 	end
-	if c == iup.K_LEFT then
+	if c == K.LEFT then
 		-- Change the viewport and refresh
 		-- Move the viewport 10% to the left
 		local vp = cnvobj.viewPort
@@ -1390,8 +1366,8 @@ function GUI.mainDlg:k_any(c)
 		vp.xmin = vp.xmin - shift
 		vp.xmax = vp.xmax - shift
 		cnvobj:refresh()
-		return iup.IGNORE 
-	elseif c == iup.K_RIGHT then
+		return true 
+	elseif c == K.RIGHT then
 		-- Change the viewport and refresh
 		-- Move the viewport 10% to the right
 		local vp = cnvobj.viewPort
@@ -1400,8 +1376,8 @@ function GUI.mainDlg:k_any(c)
 		vp.xmin = vp.xmin + shift
 		vp.xmax = vp.xmax + shift
 		cnvobj:refresh()
-		return iup.IGNORE 
-	elseif c == iup.K_DOWN then
+		return true 
+	elseif c == K.DOWN then
 		-- Change the viewport and refresh
 		-- Move the viewport 10% to the down
 		local vp = cnvobj.viewPort
@@ -1411,8 +1387,8 @@ function GUI.mainDlg:k_any(c)
 		local shift = math.floor(dy/10)
 		vp.ymin = vp.ymin - shift
 		cnvobj:refresh()	
-		return iup.IGNORE 
-	elseif c == iup.K_UP then
+		return true 
+	elseif c == K.UP then
 		-- Change the viewport and refresh
 		-- Move the viewport 10% to the up
 		local vp = cnvobj.viewPort
@@ -1422,8 +1398,8 @@ function GUI.mainDlg:k_any(c)
 		local shift = math.floor(dy/10)
 		vp.ymin = vp.ymin + shift
 		cnvobj:refresh()				
-		return iup.IGNORE 
-	elseif c == iup.K_bracketleft then
+		return true 
+	elseif c == K.bracketleft then
 		-- Zoom out with the center remaining in the center
 		local zoomFac = 1.5
 		local vp = cnvobj.viewPort
@@ -1437,8 +1413,8 @@ function GUI.mainDlg:k_any(c)
 		vp.xmin = vp.xmin-dx
 		
 		cnvobj:refresh()				
-		return iup.IGNORE 
-	elseif c == iup.K_bracketright then
+		return true 
+	elseif c == K.bracketright then
 		-- Zoom in with the center remaining in the center
 		local zoomFac = 1.5
 		local vp = cnvobj.viewPort
@@ -1451,8 +1427,8 @@ function GUI.mainDlg:k_any(c)
 		vp.xmax = vp.xmax-dx
 		vp.xmin = vp.xmin+dx
 		cnvobj:refresh()				
-		return iup.IGNORE 
-	elseif c == iup.K_ESC then
+		return true 
+	elseif c == K.ESC then
 		-- Check if any operation is going on
 		if #op > 0 then
 			-- End the operation
@@ -1462,42 +1438,45 @@ function GUI.mainDlg:k_any(c)
 				unre.doUndo(true)	-- Skip Redo
 			end
 			cnvobj:refresh()				
-			return iup.IGNORE 		
+			return true 		
 		end
 		--print("ESCAPE pressed MAIN DIALOG")
 	end
-	return iup.CONTINUE
+	return false
 end
 
--- Set the mainDlg user size to nil so that the show uses the Natural Size
-GUI.mainDlg.size = nil
-GUI.mainDlg:showxy(iup.CENTER, iup.CENTER)
-GUI.mainDlg.minsize = GUI.mainDlg.rastersize	-- To limit the minimum size of the dialog to the natural size
---GUI.mainDlg.maxsize = GUI.mainDlg.rastersize	-- To limit the maximum size of the dialog to the natural size
---GUI.mainDlg.resize = "NO"
---GUI.mainDlg.maxbox = "NO"
+GUI.mainDlg:Connect(wx.wxEVT_CHAR_HOOK,function(event)
+	-- Keys typed in the connector mode list are for the list
+	if wx.wxWindow.FindFocus() == GUI.toolbar.buttons.connModeList.control then
+		event:Skip()
+		return
+	end
+	local c = event:GetKeyCode()
+	if c >= string.byte("A") and c <= string.byte("Z") and not event:ShiftDown() then
+		c = c + 32	-- lower case
+	end
+	if not keyPress(c) then
+		event:Skip()
+	end
+end)
 
-local timer = iup.timer{
-	time = 1000,
-	run = "NO"
-}
-function timer:action_cb()
-	timer.run = "NO"
-	--print("Timer ran")
-	-- Update the screen coordinates
+-- Show the mouse position in database coordinates on the status bar
+local timer = wx.wxTimer(GUI.mainDlg)
+GUI.mainDlg:Connect(wx.wxEVT_TIMER,function()
 	local refX,refY = cnvobj:sCoor2dCoor(cnvobj:getMouseOnCanvas())	-- mouse position on canvas coordinates
 	GUI.statBarR.title = "X="..refX..", Y="..refY
-	--print("X="..refX..", Y="..refY)
-	timer.time = 50
-	timer.run = "YES"
-end
+end)
+timer:Start(50)
 
---print("Timer is ",timer)
+-- Closing the main window ends the application
+GUI.mainDlg:Connect(wx.wxEVT_CLOSE_WINDOW,function(event)
+	timer:Stop()
+	LTframe:Destroy()
+	event:Skip()
+end)
 
-timer.run = "YES"
+GUI.mainDlg:Centre(wx.wxBOTH)
+GUI.mainDlg:Show(true)
+cnvobj.cnv:SetFocus()
 
-if iup.MainLoopLevel()==0 then
-    iup.MainLoop()
-    iup.Close()
-end
-
+wx.wxGetApp():MainLoop()

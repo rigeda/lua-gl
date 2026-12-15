@@ -12,11 +12,10 @@ local rawset = rawset
 local pairs = pairs
 
 local tu = require("tableUtils")
-local fd = require("iupcFocusDialog")
+local pickList = require("pickList")
 
 local unre = require("undoredo")
 
-local iup = iup
 
 local print = print
 
@@ -311,67 +310,20 @@ local function selection_cb(button,pressed,x,y, status)
 			-- Merge into selList or remove from selList
 			if #i + #s > 1 then
 				-- show the selection list to get the items
-				local lines = 5
-				if #i + #s < lines then lines = #i + #s end
-				local list = iup.flatlist{bgcolor=iup.GetGlobal("DLGBGCOLOR"),visiblelines = lines,visiblecolumns=15}
-				function list:k_any(c)
-					return iup.CONTINUE
-				end
-				local doneButton = iup.flatbutton{title = "DONE",expand="HORIZONTAL"}
-				local selValue --= 0
-				if multiple then 
-					list.multiple = "YES" 
-					selValue = ""
-				end
-				local listCount = 0
+				local items,selected = {},{}
 				-- Add the objects to the list
 				for j = 1,#i do
-					listCount = listCount + 1
-					list[tostring(listCount)] = "Object: "..tu.inArray(cnvobj.drawn.obj,i[j])
-					if inselList(i[j]) then
-						if multiple then
-							selValue = selValue.."+"
-						else
-							selValue = listCount
-						end
-					elseif multiple then
-						selValue = selValue.."-"
-					end					
+					items[#items + 1] = "Object: "..tu.inArray(cnvobj.drawn.obj,i[j])
+					selected[#items] = inselList(i[j]) and true or nil
 				end
 				for j = 1,#s do
 					for k = 1,#s[j].seg do
-						listCount = listCount + 1
-						list[tostring(listCount)] = "Connector: "..s[j].conn.." Segment: "..s[j].seg[k]
-						if inselList({conn=cnvobj.drawn.conn[s[j].conn],seg=cnvobj.drawn.conn[s[j].conn].segments[s[j].seg[k]]}) then
-							if multiple then
-								selValue = selValue.."+"
-							else
-								selValue = listCount
-							end
-						elseif multiple then
-							selValue = selValue.."-"
-						end								
+						items[#items + 1] = "Connector: "..s[j].conn.." Segment: "..s[j].seg[k]
+						selected[#items] = inselList({conn=cnvobj.drawn.conn[s[j].conn],seg=cnvobj.drawn.conn[s[j].conn].segments[s[j].seg[k]]}) and true or nil
 					end
 				end
-				list.value = selValue
-				local seldlg = iup.dialog{iup.vbox{list,doneButton};border="NO",resize="NO",minbox="NO",menubox="NO"}
-				function seldlg:k_any(c)
-					if c == iup.K_ESC then
-						-- Hide the dialog
-						seldlg:hide()
-						unre.resumeUndoRedo()
-						return iup.IGNORE
-					end
-					return iup.IGNORE
-				end
-				local done
-				local function getSelected()
-					if not done then
-						done = true	-- To make it run only once
-					else
-						return
-					end
-					local val = list.value
+				-- val is the index of the picked item (0 for none) or with multiple a string with "+" for each picked item and "-" for the others
+				local function getSelected(val)
 					if multiple then
 						-- Get all selected items
 						local objs, connList = {},{}
@@ -495,14 +447,14 @@ local function selection_cb(button,pressed,x,y, status)
 					setSelectedDisplay()
 					unre.resumeUndoRedo()
 				end		-- local function getSelected() ends
-				local gx,gy = iup.GetGlobal("CURSORPOS"):match("^(-?%d%d*)x(-?%d%d*)$")
-				gx,gy = tonumber(gx),tonumber(gy)
-				--print("Showing selection dialog at "..gx..","..gy)
-				function doneButton:flat_action()
-					seldlg:hide()
-					getSelected()
-				end
-				fd.popup(seldlg,gx,gy,getSelected)
+				pickList.popup(GUI.mainDlg,items,{
+						multiple = multiple,
+						selected = selected,
+						onDone = getSelected,
+						onCancel = function()
+							unre.resumeUndoRedo()
+						end
+					})
 			else	--if #i + #s > 1 then else
 				if #i > 0 then
 					local obj 

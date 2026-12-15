@@ -1,8 +1,29 @@
 
+-- The images of the Demo application as wxBitmap objects
+-- Each image is given as its width, height and the RGBA values of its pixels (row by row from the top left)
+local wx = wx
+
+local function rgba(t)
+	local w,h = math.floor(t.width),math.floor(t.height)
+	local img = wx.wxImage(w,h)
+	img:InitAlpha()
+	local p = t.pixels
+	for y = 0,h-1 do
+		for x = 0,w-1 do
+			local i = (y*w + x)*4
+			img:SetRGB(x,y,math.floor(p[i+1]),math.floor(p[i+2]),math.floor(p[i+3]))
+			img:SetAlpha(x,y,math.floor(p[i+4]))
+		end
+	end
+	local bmp = wx.wxBitmap(img)
+	img:delete()
+	return bmp
+end
+
 local images = {}
 
 -- The main application icon
-images.appIcon = iup.imagergba{
+images.appIcon = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -41,7 +62,7 @@ images.appIcon = iup.imagergba{
 	}
 }
 
-images.line = iup.imagergba{
+images.line = rgba{
 	width=32,
 	height=32,
 	pixels={
@@ -80,7 +101,7 @@ images.line = iup.imagergba{
 	}
 }
 
-images.filledellipse = iup.imagergba{
+images.filledellipse = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -120,7 +141,7 @@ images.filledellipse = iup.imagergba{
 }
 
 
-images.ellipse = iup.imagergba{
+images.ellipse = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -160,7 +181,7 @@ images.ellipse = iup.imagergba{
 }
 
 
-images.blockingrectangle = iup.imagergba{
+images.blockingrectangle = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -200,7 +221,7 @@ images.blockingrectangle = iup.imagergba{
 }
 
 
-images.filledrectangle = iup.imagergba{
+images.filledrectangle = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -239,7 +260,7 @@ images.filledrectangle = iup.imagergba{
 	}
 }
 
-images.rectangle = iup.imagergba{
+images.rectangle = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -278,7 +299,7 @@ images.rectangle = iup.imagergba{
 	}
 }
 
-images.offgrid = iup.imagergba{
+images.offgrid = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -317,7 +338,7 @@ images.offgrid = iup.imagergba{
 	}
 }
 
-images.ongrid = iup.imagergba{
+images.ongrid = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -357,7 +378,7 @@ images.ongrid = iup.imagergba{
 }
 
 
-images.grid = iup.imagergba{
+images.grid = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -396,7 +417,7 @@ images.grid = iup.imagergba{
 	}
 }
 
-images.xygrid = iup.imagergba{
+images.xygrid = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -435,7 +456,7 @@ images.xygrid = iup.imagergba{
 	}
 }
 
-images.connector = iup.imagergba{
+images.connector = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -473,7 +494,7 @@ images.connector = iup.imagergba{
 		255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0,255.0,255.0,255.0,0
 	}
 }
-images.blockingRectVisible = iup.imagergba{
+images.blockingRectVisible = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -512,7 +533,7 @@ images.blockingRectVisible = iup.imagergba{
 	}
 }
 
-images.blockingRectHidden = iup.imagergba{
+images.blockingRectHidden = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -552,7 +573,7 @@ images.blockingRectHidden = iup.imagergba{
 }
 
 
-images.drag = iup.imagergba{
+images.drag = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -591,7 +612,7 @@ images.drag = iup.imagergba{
 	}
 }
 
-images.move = iup.imagergba{
+images.move = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -631,7 +652,7 @@ images.move = iup.imagergba{
 }
 
 
-images.group = iup.imagergba{
+images.group = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -670,7 +691,7 @@ images.group = iup.imagergba{
 	}
 }
 
-images.port = iup.imagergba{
+images.port = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -709,7 +730,7 @@ images.port = iup.imagergba{
 	}
 }
 
-images.redDot = iup.imagergba{
+images.redDot = rgba{
 	width=16,
 	height=16,
 	pixels={
@@ -732,7 +753,7 @@ images.redDot = iup.imagergba{
 	}
 }
 
-images.greenDot = iup.imagergba{
+images.greenDot = rgba{
 	width=16,
 	height=16,
 	pixels={
@@ -755,7 +776,7 @@ images.greenDot = iup.imagergba{
 	}
 }
 
-images.bluecross = iup.imagergba{
+images.bluecross = rgba{
 	width=16,
 	height=16,
 	pixels={
@@ -778,7 +799,7 @@ images.bluecross = iup.imagergba{
 	}
 }
 
-images.T = iup.imagergba{
+images.T = rgba{
 	width=29.0,
 	height=32.0,
 	pixels={
@@ -817,7 +838,7 @@ images.T = iup.imagergba{
 	}
 }
 
-images.arc = iup.imagergba{
+images.arc = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -856,7 +877,7 @@ images.arc = iup.imagergba{
 	}
 }
 
-images.addcomponent = iup.imagergba{
+images.addcomponent = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -895,7 +916,7 @@ images.addcomponent = iup.imagergba{
 	}
 }
 
-images.filledarc = iup.imagergba{
+images.filledarc = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
@@ -934,7 +955,7 @@ images.filledarc = iup.imagergba{
 	}
 }
 
-images.attachObj = iup.imagergba{
+images.attachObj = rgba{
 	width=32.0,
 	height=32.0,
 	pixels={
