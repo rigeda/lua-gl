@@ -116,12 +116,12 @@ local function getVisualAttr(cnvobj,item)
 	vAttr integer may point to a viewOptions.visualProp index (-1 is reserved and does not point to it). The integer is used in the rendering function so decide when to change drawing attributes. If the previous item drawn had the same integer then the visualAttr function is not called.
 	]]
 	---if vattr is nil then the vattrTab will also be nil because there is no special attribute in that case pick the vattrTab as registered in GUIFW as the default one.
-	if not vattr then	-- item did not have a specific attribute so get default from the GUIFW module
+	if not vattr then	-- item did not have a specific attribute so get the default registered for its shape
 		-- pick the default one
 		if item.shape then
 			-- This is object
-			vattr = GUIFW[item.shape].attr
-			vattrTab = GUIFW[item.shape]
+			vattr = RENDER.shapes[item.shape].attr
+			vattrTab = RENDER.shapes[item.shape]
 		else
 			-- This must be a segment or connector
 			vattr = RENDER.shapes.CONN.attr
