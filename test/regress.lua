@@ -553,6 +553,23 @@ scenario("motion_hook",function()
 	moveTo(300,300)	-- no hook any more
 end)
 
+scenario("arc_flip_copy",function()
+	fresh()
+	local arc = cnvobj:drawObj("ARC",{{x=100,y=100},{x=200,y=200},{x=200,y=150},{x=150,y=100}})
+	L("ARC before",table.concat(arc.x,","),table.concat(arc.y,","))
+	cnvobj:rotateFlipItems({arc},150,150,"h")
+	L("ARC flipped h",table.concat(arc.x,","),table.concat(arc.y,","))
+	cnvobj:rotateFlipItems({arc},150,150,90)
+	L("ARC rotated",table.concat(arc.x,","),table.concat(arc.y,","))
+	snapshot("arc_flip")
+	local l = cnvobj:drawObj("LINE",{{x=300,y=100},{x=300,y=200}})
+	local p = cnvobj:addPort(300,200,l.id)
+	p.name = "A"
+	cnvobj:drawConnector({{start_x=300,start_y=200,end_x=400,end_y=200}})
+	local cp,map = cnvobj:copy({l,{conn=cnvobj.drawn.conn[1],seg=1}})
+	L("COPY port name",cp.port[1].name,"map",map[cp.obj[1].id],map[cp.port[1].id],map[cp.conn[1].id])
+end)
+
 scenario("print",function()
 	fresh()
 	local undoRedirect = B.redirectPrint(OUT.."/99_print")

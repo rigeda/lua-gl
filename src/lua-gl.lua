@@ -262,6 +262,11 @@ objFuncs = {
 			for j = 1,#prts do
 				prts[j].x,prts[j].y = rot[para](prts[j].x,prts[j].y)
 			end
+			-- An arc goes counter clockwise from its 3rd point to its 4th: a flip reverses the direction, so swap them
+			if (para == "h" or para == "v") and (objList[i].shape == "ARC" or objList[i].shape == "FILLEDARC") and #objx >= 4 then
+				objx[3],objx[4] = objx[4],objx[3]
+				objy[3],objy[4] = objy[4],objy[3]
+			end
 		end
 		-- Rotate the segments
 		for i = 1,#segList do
@@ -290,6 +295,9 @@ objFuncs = {
 		}
 	]]
 	-- nogroup if true only the objects in the items will be moved not their associated grouped objects
+	-- The second return value maps the IDs of the copy to the IDs of the items they were copied from: objects, ports
+	-- and connectors (a connector whose segments fall apart in several pieces gives several connectors)
+	-- The ports keep their extra fields (for example a name the application gave them)
 	copy = function(cnvobj,items,nogroup)
 		if not cnvobj or type(cnvobj) ~= "table" or getmetatable(cnvobj).__index ~= objFuncs then
 			return nil,"Not a valid lua-gl object"
@@ -322,6 +330,7 @@ objFuncs = {
 		}
 		local orderMap = {}
 		local copyMap = {}
+		local IDMAP = {}
 		local obj = drawn.obj
 		local port = drawn.port
 		local grp = drawn.group
@@ -335,6 +344,12 @@ objFuncs = {
 				x = p.x,
 				y = p.y
 			}
+			for k,v in pairs(p) do
+				if k ~= "id" and k ~= "conn" and k ~= "obj" and k ~= "x" and k ~= "y" and k ~= "order" then
+					port[#port][k] = type(v) == "table" and tu.copyTable(v,{},true) or v
+				end
+			end
+			IDMAP[port[#port].id] = p.id
 			return port[#port]
 		end
 		-- Function to copy everything in the given object structure except group and order
@@ -348,6 +363,7 @@ objFuncs = {
 				y = tu.copyTable(o.y,{}),
 				port = {}
 			}
+			IDMAP[obj[#obj].id] = o.id
 			if o.data then
 				obj[#obj].data = tu.copyTable(o.data,{},true)
 			end
@@ -478,6 +494,7 @@ objFuncs = {
 						junction = {},
 						vattr = c.vattr and tu.copyTable(c.vattr,{},true)
 					}
+					IDMAP[conn[#conn].id] = c.id
 					-- Fill the junctions
 					local jn = conn[#conn].junction
 					for x,yt in pairs(conngrps[j].ep) do
@@ -515,7 +532,7 @@ objFuncs = {
 		for i = 1,#drawn.order do
 			drawn.order[i].item.order = i
 		end
-		return drawn
+		return drawn,IDMAP
 	end,
 	
 	-- Function to move the list of items by moving all the items offx and offy offsets	
