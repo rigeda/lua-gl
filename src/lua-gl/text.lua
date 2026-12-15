@@ -59,13 +59,13 @@ local function checkRectOverlap(cnvobj,obj,xr1,yr1,xr2,yr2,full)
 	yl = min(yr1,yr2)
 	yg = max(yr1,yr2)
 	local ci = 0	-- To count the number of coordinates inside
-	for i = 1,2 do
+	for i = 1,4 do
 		if x[i] >= xl and x[i] <= xg and y[i] >=yl and y[i] <=yg then
 			ci = ci + 1
 		end
 	end
 	if full then
-		return ci == 2
+		return ci == 4
 	end
 	if ci > 0 then
 		return true
