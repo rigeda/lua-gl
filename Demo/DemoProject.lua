@@ -1,5 +1,6 @@
 
 require("submodsearcher")
+require("iuplua")	-- before lua-gl so that lua-gl uses its IUP backend
 local LGL = require("lua-gl")
 local tu = require("tableUtils")
 local fd = require("iupcFocusDialog")
