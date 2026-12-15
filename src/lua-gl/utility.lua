@@ -38,26 +38,35 @@ end
 -- When doundo id called it creates its own diff to undo the action it did. The host application can use that diff to redo the action by calling doundo with it.
 local conn,objects,hooks
 do
-	local drawnBAC,map,started
+	-- The undo recording state is kept per canvas in cnvobj.undoState = {drawnBAC=<backup of drawn>, map=<copy map>, started=<boolean>}
+	local function undoState(cnvobj)
+		local st = cnvobj.undoState
+		if not st then
+			st = {}
+			cnvobj.undoState = st
+		end
+		return st
+	end
 	-- Function to call before an action to the drawn table
 	function undopre(cnvobj)
-		if not started then
+		local st = undoState(cnvobj)
+		if not st.started then
 			-- Take a backup of the drawn table
-			drawnBAC,map = tu.copyTable(cnvobj.drawn,{},true)
-			--drawnBAC = {}
+			st.drawnBAC,st.map = tu.copyTable(cnvobj.drawn,{},true)
 			cnvobj.drawndiff = nil
-			started = true
-			return drawnBAC
+			st.started = true
+			return st.drawnBAC
 		end
 	end
 	-- Function to call after an action to the drawn table
 	function undopost(cnvobj,key)
-		if key == drawnBAC then  -- This is to wrap all the nested actions and just generate 1 undo for all nested actions
+		local st = undoState(cnvobj)
+		if key and key == st.drawnBAC then  -- This is to wrap all the nested actions and just generate 1 undo for all nested actions
 			hooks = hooks or require("lua-gl.hooks")
 			-- Get the diff object for the drawn table
-			cnvobj.drawndiff = tu.diffTable(cnvobj.drawn,drawnBAC,map.d2s)
-			--cnvobj.drawndiff = {}
-			started = false		-- Started = false before processing hooks to allow any actions taken by the hook to generate another undo event.
+			cnvobj.drawndiff = tu.diffTable(cnvobj.drawn,st.drawnBAC,st.map.d2s)
+			st.started = false		-- Started = false before processing hooks to allow any actions taken by the hook to generate another undo event.
+			st.drawnBAC,st.map = nil,nil
 			hooks.processHooks(cnvobj,"UNDOADDED",{cnvobj.drawndiff})
 		end
 	end

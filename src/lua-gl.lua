@@ -1241,6 +1241,7 @@ objFuncs = {
 		}
 		cnvobj.drawndiff = nil	-- key that holds the last action on the drawn table diff (See tableUtils [https://github.com/aryajur/tableUtils)] diffTable)
 					-- drawndiff is not changed or used by lua-gl library
+		cnvobj.undoState = nil	-- undo recording state of this canvas (see utility.lua). Reset since the drawn table is new.
 		cnvobj.hook = {ids=0}	-- Array of hook structure. See structure of hook in hooks.lua
 		-- .op is a member table used for holding temporary data and setting up modes of operation of the canvas
 		cnvobj.op = {}	-- STack to store operation temporary data
