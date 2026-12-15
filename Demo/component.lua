@@ -356,7 +356,7 @@ function loadComponents(comps,items,IDMAP)
 		return redo
 	end
 	-- Add the undo function
-	unre.addUndoFunc(undo)
+	unre.addUndoFunction(undo)
 	return retList	
 end
 
