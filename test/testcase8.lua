@@ -1,19 +1,13 @@
-f = io.open("../test/demo.dia","r")
---f = io.open("E:/test.dia","r")
-s = f:read("*a")
+-- Test case 8: load the saved drawing demo.dia
+-- A .dia file is a Lua chunk that sets lgl to the string from cnvobj:save()
+local f = io.open("../test/demo.dia","r")
+local s = f:read("*a")
 f:close()
-t = tu.s2tr(s)
-cnvobj.drawn = t
--- Update routing matrix
-rm = cnvobj.rM
-for i = 1,#cnvobj.drawn.conn do
-	for j = 1,#cnvobj.drawn.conn[i].segments do
-		local seg = cnvobj.drawn.conn[i].segments[j]
-		rm:addSegment(seg,seg.start_x,seg.start_y,seg.end_x,seg.end_y)
-	end
-end
-for i = 1,#cnvobj.drawn.port do
-	local port = cnvobj.drawn.port[i]
-	rm:addPort(port,port.x,port.y)
+local env = {}
+load(s,"demo.dia","t",env)()
+-- x,y = 0,0 with anchor xa,ya = 0,0 places the items at their saved coordinates
+local stat,msg = cnvobj:load(env.lgl,0,0,0,0)
+if not stat then
+	print("Load failed: "..tostring(msg))
 end
 cnvobj:refresh()
