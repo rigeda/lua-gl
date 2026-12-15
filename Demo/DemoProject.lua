@@ -16,7 +16,7 @@ iup.SetGlobal("IMAGESTOCKSIZE","32")
 
 -------------<<<<<<<<<<< ##### LuaTerminal ##### >>>>>>>>>>>>>-------------
 require("iuplua_scintilla")
-local LT = require("LuaTerminal")
+local LT = require("LuaTerminalIUP")	-- last IUP version of LuaTerminal (the installed one is wx only)
 LT.USESCINTILLA = true
 
 -- Create terminal
