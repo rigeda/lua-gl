@@ -1,10 +1,11 @@
 -- Regression test of lua-gl: runs the test cases, loads the .dia files and drives the interactive operations.
 -- For every scenario it logs a dump of cnvobj.drawn, the hook calls and other results, and saves an image of the drawing.
--- Run it from this directory:  lua regress.lua <output directory> [iup|wx]
+-- Run it from this directory:  lua regress.lua <output directory> [iup|wx|headless]
+-- headless needs no window: the images are SVG files made by the headless backend (its text sizes are estimates)
 -- Compare two runs (for example before and after a change) with:  lua regress_compare.lua <dir1> <dir2>
 -- The mouse is simulated by calling the event functions the engine gives to the backend (GUIFW.newCanvas callbacks),
 -- so the same script tests every backend. The backend specific parts (window, image files, print redirection) are in BACKEND below.
-local OUT = assert(arg[1],"Usage: lua regress.lua <output directory> [iup|wx]")
+local OUT = assert(arg[1],"Usage: lua regress.lua <output directory> [iup|wx|headless]")
 local BACKENDNAME = arg[2] or "iup"
 require("submodsearcher")
 
@@ -166,6 +167,39 @@ BACKEND.wx = {
 	end,
 	close = function()
 		BACKEND.frame:Destroy()
+	end,
+}
+
+BACKEND.headless = {
+	init = function()
+		package.loaded["lua-gl.guifw"] = require("lua-gl.guifw_headless")
+	end,
+	show = function(cnvobj)
+	end,
+	-- Write the SVG of a drawing context of the headless backend
+	write = function(fname,ctx)
+		local f = io.open(fname,"w")
+		f:write(require("lua-gl.guifw").toSVG(ctx))
+		f:close()
+	end,
+	image = function(name,showGrid)
+		local GUIFW = require("lua-gl.guifw")
+		local ctx = GUIFW.newContext(900,600)
+		require("lua-gl.render").render(cnvobj,ctx,nil,showGrid)
+		BACKEND.headless.write(imageName(name,"svg"),ctx)
+	end,
+	-- The headless backend keeps the printed page: write it after each print
+	redirectPrint = function(fname)
+		local GUIFW = require("lua-gl.guifw")
+		local printDrawing = GUIFW.printDrawing
+		GUIFW.printDrawing = function(...)
+			local ok = printDrawing(...)
+			BACKEND.headless.write(fname..".svg",GUIFW.lastPrint)
+			return ok
+		end
+		return function() GUIFW.printDrawing = printDrawing end
+	end,
+	close = function()
 	end,
 }
 
