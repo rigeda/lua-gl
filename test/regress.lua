@@ -116,23 +116,26 @@ BACKEND.wx = {
 	window = function(L,events)
 		local cnv = cnvobj.cnv
 		local paints = 0
+		local sending	-- true while the test sends its events: the real mouse may move over the window too
 		local paint,button,motion = events.paint,events.button,events.motion
 		events.paint = function(...) paints = paints + 1 return paint(...) end
 		events.button = function(b,p,x,y,st)
 			local s = {}
 			for k,v in pairs(st) do if v then s[#s+1] = k end end
 			table.sort(s)
-			L("wx button",b,p,x,y,"status="..table.concat(s,","))
+			if sending then L("wx button",b,p,x,y,"status="..table.concat(s,",")) end
 			return button(b,p,x,y,st)
 		end
-		events.motion = function(x,y,st) L("wx motion",x,y) return motion(x,y,st) end
+		events.motion = function(x,y,st) if sending then L("wx motion",x,y) end return motion(x,y,st) end
 		-- the events must not start anything in the engine
+		sending = true
 		for _,t in ipairs{wx.wxEVT_MOTION,wx.wxEVT_LEFT_DOWN,wx.wxEVT_LEFT_UP,wx.wxEVT_LEFT_DCLICK,wx.wxEVT_LEFT_UP,
 		  wx.wxEVT_MIDDLE_DOWN,wx.wxEVT_MIDDLE_UP,wx.wxEVT_RIGHT_DOWN,wx.wxEVT_RIGHT_UP} do
 			local e = wx.wxMouseEvent(t)
 			e:SetEventObject(cnv)
 			cnv:GetEventHandler():ProcessEvent(e)
 		end
+		sending = false
 		L("wx mouse capture released",not cnv:HasCapture())
 		-- Paint: run the event loop until the window has been painted
 		cnvobj:refresh()

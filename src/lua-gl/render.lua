@@ -288,13 +288,11 @@ end
 -- PRINTING
 --------------------------------------------------------------------------------------------------------------
 
--- Function to print the drawing fitted on the page. The margins are in mm (default 0)
-function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
-	name = name or "Lua-GL drawing"
-	marginLeft,marginRight,marginUp,marginDown = marginLeft or 0,marginRight or 0,marginUp or 0,marginDown or 0
-	-- Figure out the extent of the drawing
+-- Function to return the extent of the drawing in database coordinates: xmin,ymin,xmax,ymax
+-- It covers the coordinates of all objects, the connector segments and the boxes of the texts.
+-- Returns nil if nothing is drawn
+function drawingExtent(cnvobj)
 	local order = cnvobj.drawn.order
-	if #order == 0 then return false end
 	local xmin,ymin,xmax,ymax = huge,huge,-huge,-huge
 	local function extend(x,y)
 		if x < xmin then xmin = x end
@@ -304,9 +302,18 @@ function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
 	end
 	for i = 1,#order do
 		if order[i].type == "object" then
-			local x,y = order[i].item.x,order[i].item.y
+			local item = order[i].item
+			local x,y = item.x,item.y
 			for j = 1,#x do
 				extend(x[j],y[j])
+			end
+			if item.shape == "TEXT" and item.data and item.data.text then
+				-- The text box around the anchor point
+				local shape = cnvobj.attributes.visualAttr[item] or shapes.TEXT
+				local b = GUIFW.textBounds(cnvobj,shape.visualAttr,x[1],y[1],item.data.text)
+				for j = 1,8,2 do
+					extend(b[j],b[j+1])
+				end
 			end
 		elseif order[i].type == "connector" then
 			local segs = order[i].item.segments
@@ -316,7 +323,17 @@ function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
 			end
 		end
 	end
-	if xmin == huge then return false end
+	if xmin == huge then return nil end
+	return xmin,ymin,xmax,ymax
+end
+
+-- Function to print the drawing fitted on the page. The margins are in mm (default 0)
+function doprint(cnvobj,name,marginLeft,marginRight,marginUp,marginDown)
+	name = name or "Lua-GL drawing"
+	marginLeft,marginRight,marginUp,marginDown = marginLeft or 0,marginRight or 0,marginUp or 0,marginDown or 0
+	-- Figure out the extent of the drawing
+	local xmin,ymin,xmax,ymax = drawingExtent(cnvobj)
+	if not xmin then return false end
 	return GUIFW.printDrawing(cnvobj,name,function(ctx)
 		local w,h,wm,hm = GUIFW.getContextSize(ctx)
 		local mL = floor(w/wm*marginLeft+0.5)

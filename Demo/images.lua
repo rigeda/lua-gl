@@ -1040,6 +1040,12 @@ images.zoomReset = magnifier(function(dc)
 	dc:DrawText("1:1",13-w//2,13-h//2)
 end)
 
+images.zoomFit = magnifier(function(dc)
+	dc:SetPen(wx.wxPen(wx.wxColour(0,0,0),2,wx.wxPENSTYLE_SOLID))
+	dc:SetBrush(wx.wxBrush(wx.wxColour(0,0,0),wx.wxBRUSHSTYLE_TRANSPARENT))
+	dc:DrawRectangle(7,8,13,11)
+end)
+
 images.terminal = drawn(function(dc)
 	dc:SetPen(wx.wxPen(wx.wxColour(60,60,60),2,wx.wxPENSTYLE_SOLID))
 	dc:SetBrush(wx.wxBrush(wx.wxColour(30,30,30),wx.wxBRUSHSTYLE_SOLID))

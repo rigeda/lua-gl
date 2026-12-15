@@ -1495,6 +1495,7 @@ objFuncs = {
 	getMouseOnCanvas = GUIFW.getMouseOnCanvas,
 	viewportPara = RENDER.viewportPara,
 	doprint = RENDER.doprint,
+	drawingExtent = RENDER.drawingExtent,
 	fontPt2Pixel = GUIFW.fontPt2Pixel,
 	isctrl = events.isctrl,
 	isshift = events.isshift,

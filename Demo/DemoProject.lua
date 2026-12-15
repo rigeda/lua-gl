@@ -1366,6 +1366,31 @@ function zoomReset()
 	cnvobj:refresh()
 end
 
+-- Zoom to show the whole drawing with a margin of 10%
+function zoomFit()
+	local xmin,ymin,xmax,ymax = cnvobj:drawingExtent()
+	if not xmin then
+		return zoomReset()	-- nothing drawn
+	end
+	local w,h = cnvobj.width,cnvobj.height
+	local zoom = math.max((xmax-xmin+1)/w,(ymax-ymin+1)/h)*1.1	-- database units per pixel
+	if zoom*w < 20 then
+		zoom = 20/w		-- the same limit as zoomIn
+	end
+	local cx,cy = (xmin+xmax)/2,(ymin+ymax)/2
+	local vw = math.floor(zoom*w)
+	cnvobj.viewPort = {
+		xmin = math.floor(cx-vw/2),
+		xmax = math.floor(cx-vw/2)+vw-1,
+		ymin = math.floor(cy-zoom*h/2),
+	}
+	cnvobj:refresh()
+end
+
+function GUI.toolbar.buttons.zoomFitButton:action()
+	zoomFit()
+end
+
 function GUI.toolbar.buttons.zoomInButton:action()
 	zoomIn()
 end

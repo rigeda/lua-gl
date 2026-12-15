@@ -157,6 +157,7 @@ GUI.toolbar.buttons = {
 	zoomInButton = button{image=images.zoomIn,tip="Zoom in (])"},
 	zoomOutButton = button{image=images.zoomOut,tip="Zoom out ([)"},
 	zoomResetButton = button{image=images.zoomReset,tip="Reset the zoom and position to the start view"},
+	zoomFitButton = button{image=images.zoomFit,tip="Zoom to fit the drawing in the window"},
 	terminalButton = button{image=images.terminal,tip="Show the Lua terminal"},
 	connButton = button{image=images.connector,tip="Draw connector"},
 	connModeList = {
@@ -204,6 +205,7 @@ addButtons(GUI.toolbar.top,{
 	B.zoomInButton,
 	B.zoomOutButton,
 	B.zoomResetButton,
+	B.zoomFitButton,
 	B.copyButton,
 	B.delButton,
 	B.checkButton,
