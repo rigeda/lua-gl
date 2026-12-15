@@ -12,6 +12,7 @@ local tu = require("tableUtils")
 local bit = require("bit")	-- Use https://github.com/aryajur/bit to maintain same API for Lua 5.1 onwards
 
 local C = require("lua-gl.constants")
+local LOG = require("lua-gl.logger")
 
 -- Function to check whether v is one of the values in the array list
 local function oneOf(v,list)
@@ -55,6 +56,7 @@ do
 			st.drawnBAC,st.map = tu.copyTable(cnvobj.drawn,{},true)
 			cnvobj.drawndiff = nil
 			st.started = true
+			LOG.get(cnvobj):debug("Undo recording started")
 			return st.drawnBAC
 		end
 	end
@@ -67,6 +69,7 @@ do
 			cnvobj.drawndiff = tu.diffTable(cnvobj.drawn,st.drawnBAC,st.map.d2s)
 			st.started = false		-- Started = false before processing hooks to allow any actions taken by the hook to generate another undo event.
 			st.drawnBAC,st.map = nil,nil
+			LOG.get(cnvobj):debug("Undo recorded")
 			hooks.processHooks(cnvobj,"UNDOADDED",{cnvobj.drawndiff})
 		end
 	end

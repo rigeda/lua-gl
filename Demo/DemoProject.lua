@@ -32,6 +32,29 @@ local LTdlg = iup.dialog{
 LTdlg:showxy(iup.RIGHT, iup.LEFT)
 -------------<<<<<<<<<<< ##### LuaTerminal End ##### >>>>>>>>>>>>>-------------
 
+-------------<<<<<<<<<<< ##### Logging ##### >>>>>>>>>>>>>-------------
+-- lua-gl logs to this logger (see src/lua-gl/logger.lua). The Demo's own print messages go to the log too so the
+-- log shows them in order with what lua-gl does.
+local logging = require("logging")
+require("logging.file")
+logger = logging.file{
+	filename = "luagl.log",
+	logPattern = "%date %level %message\n",
+	timestampPattern = "%H:%M:%S",
+}
+logger:setLevel(logger.DEBUG)
+logger:info("===== Demo started =====")
+do
+	local termPrint = print
+	print = function(...)
+		local t = table.pack(...)
+		for i = 1,t.n do t[i] = tostring(t[i]) end
+		logger:info("[Demo] "..table.concat(t,"\t"))
+		return termPrint(...)
+	end
+end
+-------------<<<<<<<<<<< ##### Logging End ##### >>>>>>>>>>>>>-------------
+
 --*************** Main (Part 1/2) ******************************
 
 cnvobj = LGL.new{ 
@@ -43,6 +66,7 @@ cnvobj = LGL.new{
 	snapGrid = true,
 	showBlockingRect = true,
 	--usecrouter = true,
+	logger = logger,
 }
 GUI.mainArea:append(cnvobj.cnv)
 

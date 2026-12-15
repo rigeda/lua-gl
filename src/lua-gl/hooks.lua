@@ -1,11 +1,13 @@
 -- Module to handle hooks
-local pcall = pcall
+local xpcall = xpcall
+local traceback = debug.traceback
 local type = type
 local table = table
 local tostring = tostring
 local error = error
 
 local tu = require("tableUtils")
+local LOG = require("lua-gl.logger")
 
 local M = {}
 package.loaded[...] = M
@@ -49,9 +51,14 @@ function processHooks(cnvobj, key, params)
 	while i <= #cnvobj.hook do
 		if not cnvobj.hook[i].disable and cnvobj.hook[i].key == key and not tu.inArray(done,cnvobj.hook[i].func) then
 			done[#done + 1] = cnvobj.hook[i].func
-			local status, val = pcall(cnvobj.hook[i].func, table.unpack(params))
+			local hook = cnvobj.hook[i]
+			local log = LOG.get(cnvobj)
+			log:debug("Hook %s %s: %s",key,tostring(hook.id),tostring(hook.info))
+			local status, val = xpcall(hook.func, traceback, table.unpack(params))
 			if not status then
-				error("Key: "..key.." Hook info: "..cnvobj.hook[i].info.." error: " .. val)
+				-- val has the traceback of the error in the hook
+				log:error("Error in hook %s %s (%s): %s",key,tostring(hook.id),tostring(hook.info),tostring(val))
+				error("Key: "..key.." Hook info: "..tostring(hook.info).." error: " .. tostring(val),0)
 			end
 			i = 1
 		else

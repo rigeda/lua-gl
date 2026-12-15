@@ -11,6 +11,7 @@ local floor = math.floor
 
 local GUIFW = require("lua-gl.guifw")
 local events = require("lua-gl.events")
+local LOG = require("lua-gl.logger")
 local C = require("lua-gl.constants")
 local utility = require("lua-gl.utility")
 local tu = require("tableUtils")
@@ -493,7 +494,7 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 			cnvobj:refresh()
 		end
 	end	
-	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"moveObj")
 	op.motion = motionH
 	return opptr
 end
@@ -672,7 +673,7 @@ drawObj = function(cnvobj,shape,coords,data,attr,num)
 			cnvobj:refresh()
 		end
 	end    
-	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"drawObj")
 	op.motion = motionH
 	-- A single point shape is complete right away. This has to be after the handlers are set up since drawEnd removes them
 	if pts == 1 then
@@ -856,6 +857,22 @@ function regenConn(cnvobj,rm,objList,connSrc,rtr,js)
 					-- Remove the previously geenrated segments
 					for l = 1,#segsToRemove do
 						local ind = tu.inArray(conn[k].segments,segsToRemove[l])
+						if not ind then
+							local s = segsToRemove[l]
+							LOG.get(cnvobj):error(function()
+								local function segStr(sg) return tostring(sg.start_x)..","..tostring(sg.start_y).."-"..tostring(sg.end_x)..","..tostring(sg.end_y) end
+								local t = {}
+								for m = 1,#conn[k].segments do t[m] = segStr(conn[k].segments[m]) end
+								local holder = "none"
+								for m = 1,#cnvobj.drawn.conn do
+									if tu.inArray(cnvobj.drawn.conn[m].segments,s) then holder = cnvobj.drawn.conn[m].id end
+								end
+								return "regenConn: segment "..segStr(s).." generated for object "..tostring(objList[i].id).." port "..tostring(portT[j].id)..
+									" is no longer in connector "..tostring(conn[k].id).." (connector in the drawing: "..tostring(tu.inArray(cnvobj.drawn.conn,conn[k]) and "yes" or "no")..
+									", segment now in connector: "..holder.."). Connector segments: "..table.concat(t,"  ")
+							end)
+							error("regenConn: a segment generated for connector "..tostring(conn[k].id).." is no longer in it (see the log)",0)
+						end
 						rm:removeSegment(segsToRemove[l])
 						table.remove(conn[k].segments,ind)
 					end
@@ -1012,6 +1029,8 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 	local opptr = #cnvobj.op + 1
 		
 	local function dragEnd()
+		local log = LOG.get(cnvobj)
+		log:debug("dragObj#%s end: final routing",tostring(hid))
 		-- End the drag at this point
 		-- Regenerate the segments according to the coordinates calculated in connSrc
 		regenConn(cnvobj,rm,grp,connSrc,finalRouter,jsFinal)
@@ -1030,6 +1049,7 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 		end
 		-- Remove the mouse event handlers of this operation
 		events.popHandlers(cnvobj,hid)
+		log:debug("dragObj#%s end: short and merge connectors",tostring(hid))
 		-- Get all the ports that were dragged
 		local allPorts,allConns = getAllPortsAndConnectors(grp)
 		-- Short and Merge all the connectors that were connected to ports
@@ -1089,7 +1109,12 @@ dragObj = function(cnvobj,objList,offx,offy,dragRouter,jsDrag,finalRouter,jsFina
 		regenConn(cnvobj,rm,grp,connSrc,dragRouter,jsDrag)
 		cnvobj:refresh()
 	end
-	hid = events.pushHandlers(cnvobj,buttonH,motionH)
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"dragObj")
+	LOG.get(cnvobj):info(function()
+		local t = {}
+		for i = 1,#grp do t[i] = tostring(grp[i].id) end
+		return "dragObj#"..tostring(hid).." objects "..table.concat(t,",").." from "..tostring(refX)..","..tostring(refY)
+	end)
 	op.motion = motionH
 	return opptr
 end

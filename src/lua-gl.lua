@@ -713,7 +713,7 @@ objFuncs = {
 				cnvobj:refresh()
 			end
 		end
-		hid = events.pushHandlers(cnvobj,buttonH,motionH)
+		hid = events.pushHandlers(cnvobj,buttonH,motionH,"move")
 		op.motion = motionH
 		return opptr
 	end,
@@ -1017,7 +1017,7 @@ objFuncs = {
 			objects.regenConn(cnvobj,rm,grp,connSrc,dragRouter,jsDrag)
 			cnvobj:refresh()
 		end
-		hid = events.pushHandlers(cnvobj,buttonH,motionH)
+		hid = events.pushHandlers(cnvobj,buttonH,motionH,"drag")
 		op.motion = motionH
 		return opptr
 	end,

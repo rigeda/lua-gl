@@ -585,7 +585,49 @@ scenario("fix_text_rect_overlap",function()
 	L("partial, box away from text",f(cnvobj,t,500,500,600,600,false))
 end)
 
--- 11. The real window (only backends that can check it)
+-- 11. Logging: the logger given to lua-gl gets the errors in handlers with the traceback, re-entrant events and
+-- inconsistent data found by regenConn
+scenario("logging",function()
+	fresh()
+	local logging = require("logging")
+	local msgs = {}
+	cnvobj.logger = logging.new(function(self,level,message)
+		msgs[#msgs+1] = {level = level,message = message}
+		return true
+	end,{})
+	local function count(level,pattern)
+		local n = 0
+		for _,m in ipairs(msgs) do
+			if m.level == level and m.message:find(pattern) then n = n + 1 end
+		end
+		return n
+	end
+	local EV = require("lua-gl.events")
+	-- An error in a handler: logged with the traceback, raised again, and the event depth goes back to 0
+	local hid = EV.pushHandlers(cnvobj,function() error("handler failure") end,nil,"failing")
+	local ok = pcall(click,100,100)
+	EV.popHandlers(cnvobj,hid)
+	L("error raised",not ok,"logged",count("ERROR","handler failure"),"with traceback",count("ERROR","stack traceback"),"depth",cnvobj.handlers.depth)
+	-- A re-entrant event: a motion that arrives while a button event is processed
+	hid = EV.pushHandlers(cnvobj,function(b,p) if p == 1 then moveTo(105,105) end end,function() end,"reentrant")
+	click(100,100)
+	EV.popHandlers(cnvobj,hid)
+	L("re-entrant warnings",count("WARN","Re%-entrant event"),"depth",cnvobj.handlers.depth)
+	L("operations logged",count("INFO","Start reentrant#"),count("INFO","End reentrant#"))
+	-- regenConn finds a segment it generated missing from its connector
+	dofile("testcase1.lua")
+	local o2 = cnvobj.drawn.obj[2]
+	setMouse(o2.x[1],o2.y[1])
+	cnvobj:dragObj({o2})
+	moveTo(o2.x[1]+5,o2.y[1]-10)
+	-- remove the newest segment of every connector behind the drag's back
+	for _,c in ipairs(cnvobj.drawn.conn) do c.segments[#c.segments] = nil end
+	ok = pcall(moveTo,o2.x[1]+10,o2.y[1]-20)
+	L("regenConn error raised",not ok,"logged",count("ERROR","regenConn: segment .* is no longer in connector"))
+	cnvobj.logger = nil
+end)
+
+-- 12. The real window (only backends that can check it)
 if B.window then
 	scenario("window",function()
 		fresh()
