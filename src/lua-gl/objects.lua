@@ -288,8 +288,7 @@ removeObj = function(cnvobj,obj)
 	if obj.group then
 		local ind = tu.inArray(obj.group,obj)
 		if #obj.group <= 1 then
-			ind = tu.inArray(cnvobj.drawn.group,obj.group)
-			table.remove(cnvobj.drawn.group,ind)
+			table.remove(cnvobj.drawn.group,tu.inArray(cnvobj.drawn.group,obj.group))
 		end
 		table.remove(obj.group,ind)
 	end
