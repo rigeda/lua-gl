@@ -542,6 +542,17 @@ scenario("highlight",function()
 	snapshot("highlight_cleared")
 end)
 
+scenario("motion_hook",function()
+	fresh()
+	local h = cnvobj:addHook("MOUSEMOTION",function(x,y,st) L("MOTION HOOK",x,y,type(st)) end,"motion")
+	moveTo(100,100)
+	click(100,100)
+	moveTo(200,150)
+	click(200,150)
+	cnvobj:removeHook(h)
+	moveTo(300,300)	-- no hook any more
+end)
+
 scenario("print",function()
 	fresh()
 	local undoRedirect = B.redirectPrint(OUT.."/99_print")

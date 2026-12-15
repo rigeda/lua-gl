@@ -32,6 +32,7 @@ end
 --[[ DEFINED HOOKS IN lua-gl (keys)
 MOUSECLICKPRE
 MOUSECLICKPOST
+MOUSEMOTION		(x,y,status) on every mouse motion, after the active handler; database coordinates
 UNDOADDED
 RESIZED
 ]]

@@ -224,11 +224,18 @@ end
 function motionEvent(cnvobj,x,y,status)
 	local h = cnvobj.handlers
 	local active = h[#h]
+	local sx,sy = x,y
+	x,y = RENDER.sCoor2dCoor(cnvobj,x,y)
 	if active and active.motion then
-		local sx,sy = x,y
-		x,y = RENDER.sCoor2dCoor(cnvobj,x,y)
 		LOG.get(cnvobj):debug("motion at canvas %s,%s database %s,%s to %s#%d",tostring(sx),tostring(sy),tostring(x),tostring(y),tostring(active.name),active.id)
 		process(cnvobj,"motion",callHandler,cnvobj,active,active.motion,x,y,status)
+	end
+	-- The MOUSEMOTION hooks get every motion, after the active handler (database coordinates)
+	for i = 1,#cnvobj.hook do
+		if cnvobj.hook[i].key == "MOUSEMOTION" then
+			cnvobj:processHooks("MOUSEMOTION",{x,y,status})
+			break
+		end
 	end
 end
 
