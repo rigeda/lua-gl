@@ -352,6 +352,13 @@ function render(cnvobj,ctx,vp,showGrid)
 			rect(cnvobj,ctx,{p.x-d,p.x+d},{p.y-d,p.y+d},p,zoom,xm,ym)
 		end
 	end
+	-- The rubber band of the application (a selection rectangle being drawn): cnvobj.rubberBand = {x1,y1,x2,y2} in
+	-- database coordinates, drawn with viewOptions.rubberBandAttr, on screen only
+	local rb = cnvobj.rubberBand
+	if rb and showGrid ~= false and vOptions.rubberBandAttr then
+		getPortAttr(vOptions.rubberBandAttr)(ctx,1)
+		shapes.RECT.draw(cnvobj,ctx,{rb[1],rb[3]},{rb[2],rb[4]},rb,zoom,xm,ym)
+	end
 	GUIFW.endDraw(ctx)
 end
 

@@ -182,7 +182,7 @@ getConninRect = function(cnvobj,x1,y1,x2,y2,full)
 		if #segs == 0 then
 			-- No segments so the connector must be connecting 2 overlapping ports
 			local prt = conns[i].port[1]
-			if prt.x >= xl and prt.x <= xg and prt.y >= yl and prt.y <= yg then
+			if prt and prt.x >= xl and prt.x <= xg and prt.y >= yl and prt.y <= yg then
 				allConns[#allConns + 1] = conns[i]
 				segInfo[#segInfo + 1] = {conn = i,seg = {}}
 			end

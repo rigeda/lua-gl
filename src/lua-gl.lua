@@ -1320,6 +1320,8 @@ objFuncs = {
 			showPorts = <boolean>,		-- (OPTIONAL) if true then a marker is drawn on every port (on screen, not on a print)
 			portMarker = {color=, style=, width=, join=, cap=, size=}	-- the look of the port markers (size: half the side
 										-- of the square in pixels, default 4); a default is set
+			rubberBandAttr = {color=, style=, width=, join=, cap=}	-- the look of cnvobj.rubberBand = {x1,y1,x2,y2} (a
+										-- rectangle the application shows, e.g. while selecting), on screen only
 			backgroundColor = {R,G,B},	-- Array containing the background color R,G,B, default is {255,255,255}
 			visualProp = <array>,		-- Array containing list of attribute tables that will set the drawing settings for each of the following items:
 					- Items for which attributes need to be set:
@@ -1338,6 +1340,13 @@ objFuncs = {
 		}
 		]]
 		cnvobj.viewOptions.gridMode = cnvobj.viewOptions.gridMode or 1
+		cnvobj.viewOptions.rubberBandAttr = cnvobj.viewOptions.rubberBandAttr or {
+				color = {0, 0, 255},
+				style = C.DASHED,
+				width = 1,
+				join = C.MITER,
+				cap = C.CAPFLAT,
+			}
 		cnvobj.viewOptions.portMarker = cnvobj.viewOptions.portMarker or {
 				color = {220, 0, 220},
 				style = C.CONTINUOUS,
