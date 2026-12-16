@@ -121,7 +121,7 @@ local rmMeta = {
 			-- dstX and dstY is the final destination
 			-- The rules in order are as follows:
 			--[[
-				# Check whether we are crossing a blocking segment, stepping on it or none. Crossing a blocking segment is not allowed. Stepping may be allowed if it is a port and final destination.
+				# Check whether we are crossing a blocking segment, stepping on it or none. Crossing a blocking segment is not allowed. Stepping on it is allowed only to end there (the final destination: a route may connect at the edge), and a route may start on it.
 				# Check if this is a horizontal move then it should not be overlapping any horizontal segment
 				# Check if this is a vertical move then it should not be overlapping any vertical segment
 				# Check if x2,y2 is a port and x2==dstX and y2=dstY. x2,y2 can only be a port if it is the destination and not crossing a blocking segment
@@ -140,56 +140,40 @@ local rmMeta = {
 				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
 					return false
 				end
-				if intersect then	-- case 1 and 2
-					if intersect == 2 then
-						-- This has to be a port and final destination
-						return x2 == dstX and y2 == dstY and rm.ports[x2] and rm.ports[x2][y2]
-					else
-						-- p2 can lie on p1 q1 since p2 is the source. It was already allowed by the calling function
-						return true
-					end
+				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
+				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
+					-- case 2: stepping on the edge only to connect there: the final destination
+					return false
 				end
 				-- Segment 2 is x1,y1 x2,y1 of blksegs
 				intersect = coorc.doIntersect(v.x1,v.y1,v.x2,v.y1,x1,y1,x2,y2) -- p1,q1,p2,q2
 				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
 					return false
 				end
-				if intersect then	-- case 1 and 2
-					if intersect == 2 then
-						-- This has to be a port and final destination
-						return x2 == dstX and y2 == dstY and rm.ports[x2] and rm.ports[x2][y2]
-					else
-						-- p2 can lie on p1 q1 since p2 is the source. It was already allowed by the calling function
-						return true
-					end
+				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
+				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
+					-- case 2: stepping on the edge only to connect there: the final destination
+					return false
 				end
 				-- Segment 3 is x1,y2 x2,y2 of blksegs
 				intersect = coorc.doIntersect(v.x1,v.y2,v.x2,v.y2,x1,y1,x2,y2) -- p1,q1,p2,q2
 				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
 					return false
 				end
-				if intersect then	-- case 1 and 
-					if intersect == 2 then
-						-- This has to be a port and final destination
-						return x2 == dstX and y2 == dstY and rm.ports[x2] and rm.ports[x2][y2]
-					else
-						-- p2 can lie on p1 q1 since p2 is the source. It was already allowed by the calling function
-						return true
-					end
+				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
+				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
+					-- case 2: stepping on the edge only to connect there: the final destination
+					return false
 				end
 				-- Segment 4 is x2,y1 x2,y2 of blksegs
 				intersect = coorc.doIntersect(v.x2,v.y1,v.x2,v.y2,x1,y1,x2,y2) -- p1,q1,p2,q2
 				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
 					return false
 				end
-				if intersect then	-- case 1 and 2
-					if intersect == 2 then
-						-- This has to be a port and final destination
-						return x2 == dstX and y2 == dstY and rm.ports[x2] and rm.ports[x2][y2]
-					else
-						-- p2 can lie on p1 q1 since p2 is the source. It was already allowed by the calling function
-						return true
-					end
+				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
+				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
+					-- case 2: stepping on the edge only to connect there: the final destination
+					return false
 				end				
 			end
 			-- Go through the segments
