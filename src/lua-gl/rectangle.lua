@@ -19,19 +19,33 @@ else
 	_ENV = M		-- Lua 5.2+
 end
 
+-- A rectangle with no width or no height (drawing one is refused, but a file may have one) is drawn as a line so that
+-- it can be seen, selected and deleted
+local function degenerate(x,y)
+	return x[1] == x[2] or y[1] == y[2]
+end
+
 local function drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
-	RENDER.rect(ctx,x[1],y[1],x[2],y[2])
+	if degenerate(x,y) then
+		RENDER.line(ctx,x[1],y[1],x[2],y[2])
+	else
+		RENDER.rect(ctx,x[1],y[1],x[2],y[2])
+	end
 	return true
 end
 
 local function drawfilled(cnvobj,ctx,x,y,obj,zoom,xm,ym)
-	RENDER.box(ctx,x[1],y[1],x[2],y[2])
+	if degenerate(x,y) then
+		RENDER.line(ctx,x[1],y[1],x[2],y[2])
+	else
+		RENDER.box(ctx,x[1],y[1],x[2],y[2])
+	end
 	return true
 end
 
 local function drawblockingrectangle(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	if(cnvobj.viewOptions.showBlockingRect==true) then
-		RENDER.rect(ctx,x[1],y[1],x[2],y[2])
+		return drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	end
 	return true
 end
@@ -47,7 +61,7 @@ local function checkXY(cnvobj,obj, x, y, res)
 	local x3, y3 = obj.x[2] , obj.y[2]
 	local x2, y2, x4, y4 = x1, y3, x3, y1
 
-	if obj.shape == "RECT" or obj.shape == "BLOCKINGRECT" then
+	if obj.shape == "RECT" or obj.shape == "BLOCKINGRECT" or degenerate(obj.x,obj.y) then
 		local i1 = coorc.pointNearSegment(x1,y1,x2,y2,x,y,res)
 		local i2 = coorc.pointNearSegment(x2,y2,x3,y3,x,y,res)
 		local i3 = coorc.pointNearSegment(x3,y3,x4,y4,x,y,res)
@@ -134,8 +148,8 @@ local function validateCoords(cnvobj,x,y)
 		return nil,"Only 2 coordinates needed"
 	end
 	if #x == 2 then
-		if x[1] == x[2] and y[1] == y[2] then
-			return nil,"0 size object not allowed."
+		if x[1] == x[2] or y[1] == y[2] then
+			return nil,"A rectangle needs a width and a height (one with no width or height would be a line)."
 		end
 	end
 	return true
