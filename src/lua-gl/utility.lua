@@ -451,6 +451,31 @@ function checkDrawn(cnvobj)
 			end
 			objDone[grp[j]] = true
 		end
+		-- The tree of the group has exactly the objects of the group
+		if grp.tree then
+			local inTree = {}
+			local n = 0
+			local function walk(node)
+				for j = 1,#node do
+					local m = node[j]
+					if type(m) ~= "table" then
+						return nil
+					elseif m.id then
+						if inTree[m] or m.group ~= grp then
+							return nil
+						end
+						inTree[m] = true
+						n = n + 1
+					elseif not walk(m) then
+						return nil
+					end
+				end
+				return true
+			end
+			if not walk(grp.tree) or n ~= #grp then
+				return nil,"The tree of group "..i.." does not hold exactly the objects of the group.",IDMAP
+			end
+		end
 	end		-- for i = 1,#drawn.group do ends
 	
 	-- Ports

@@ -387,14 +387,31 @@ objFuncs = {
 				local o = copyObjectData(objList[i])
 				-- Copy the group members
 				if objList[i].group and not nogroup then
+					local sg = objList[i].group
+					local newOf = {[objList[i]] = o}
 					grp[#grp + 1] = {o}
 					o.group = grp[#grp]
-					for j = 1,#objList[i].group do
-						if objList[i].group[j] ~= objList[i] then
-							grp[#grp][#grp[#grp]+1] = copyObjectData(objList[i].group[j])
+					for j = 1,#sg do
+						if sg[j] ~= objList[i] then
+							grp[#grp][#grp[#grp]+1] = copyObjectData(sg[j])
 							grp[#grp][#grp[#grp]].group = grp[#grp]
-							copyMap[objList[i].group[j]] = true
+							newOf[sg[j]] = grp[#grp][#grp[#grp]]
+							copyMap[sg[j]] = true
 						end
+					end
+					-- Copy the structure of the group
+					if sg.tree then
+						local function copyTree(node)
+							if node.id then
+								return newOf[node]
+							end
+							local t = {}
+							for j = 1,#node do
+								t[#t + 1] = copyTree(node[j])
+							end
+							return t
+						end
+						grp[#grp].tree = copyTree(sg.tree)
 					end
 				end					
 			end
@@ -1516,7 +1533,12 @@ objFuncs = {
 	dragObj = objects.dragObj,				-- drag object(s)/group(s)
 	moveObj = objects.moveObj,				-- move object(s)
 	removeObj = objects.removeObj,
-	groupObjects = objects.groupObjects,	
+	groupObjects = objects.groupObjects,	-- group objects (and groups: they nest)
+	ungroupObjects = objects.ungroupObjects,	-- remove the top level of a group
+	getGroupPath = objects.getGroupPath,	-- the path in the group tree from its top to an object
+	nextGroupNode = objects.nextGroupNode,	-- the next node down the group tree (selection by clicks)
+	getNodeObjects = function(_,node) return objects.nodeObjects(node) end,	-- the objects of a group tree node
+	getGroupRoot = function(_,grp) return objects.groupRoot(grp) end,	-- the top node of a group
 	getObjFromID = objects.getObjFromID,
 	getObjFromXY = objects.getObjFromXY,
 	getObjinRect = objects.getObjinRect,

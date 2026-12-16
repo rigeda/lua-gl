@@ -41,7 +41,7 @@ end
 	x = <array>,			-- Array of integer x coordinates
 	y = <array>,			-- Array of integer y coordinates
 	data = <table>			-- (OPTIONAL) Any table that has number, string, table and keys and number, string, boolean and table as values. The tables can be recursive. The structure of this table will be specific to its respective object handler
-	group = <array or nil>,	-- Pointer to the array of object structures present in the group. nil if this object not in any group
+	group = <array or nil>,	-- The array of the objects of its group (see GROUPS). nil if this object is in no group
 	port = <array>,			-- Array of port structures associated with the object
 	order = <integer>		-- Index in the order array
 	vattr = <table>			-- (OPTIONAL) table containing the object visual attributes. If not present object drawn with default drawing settings
@@ -140,44 +140,81 @@ shiftObjList = function(grp,offx,offy,rm)
 	return true
 end
 
--- Function to group a bunch of objects listed in objList
-groupObjects = function(cnvobj,objList)
-	if not cnvobj or type(cnvobj) ~= "table" then
-		return nil,"Not a valid lua-gl object"
+-- GROUPS
+-- A group is the array of all its objects (in cnvobj.drawn.group; each member's obj.group points to it): they move
+-- together. Its structure is the tree group.tree: an array whose members are objects or sub groups (arrays of the same
+-- kind). Grouping groups nests them: grouping a group G with a text T makes the tree {G's tree, T}. A group without a
+-- tree (older drawings) has one level: its members are its objects.
+-- A node of the tree is either an object or an array of nodes. Objects have an id, arrays of nodes do not.
+
+-- The top node of the group grp
+function groupRoot(grp)
+	return grp.tree or grp
+end
+
+-- All the objects of a node (an object or an array of nodes), in tree order. out: the array to fill (optional)
+function nodeObjects(node,out)
+	out = out or {}
+	if node.id then
+		out[#out + 1] = node
+		return out
 	end
-	-- Setup undo
-	local key = utility.undopre(cnvobj)
-	local objs = cnvobj.drawn.obj	-- Data structure of all drawn objects
-	if #objs == 0 then
-		return
+	for i = 1,#node do
+		nodeObjects(node[i],out)
 	end
-	local groups = cnvobj.drawn.group	-- Data structure of all groups
-	local objToGroup = tu.copyTable(objList,{})	-- Create a copy of the objList so not to modify it
-	for k=1, #objList do	-- Check each object if it is a member of a group
-		for i = #groups,1,-1 do		-- Iterate over all groups
-			for j = 1,#groups[i] do		-- check each object in the group
-				if objList[k] == groups[i][j] then
-					objToGroup = tu.mergeArrays(groups[i],objToGroup)
-					table.remove(groups,i)
-					break
+	return out
+end
+
+-- The path in the group tree from the top node to the object obj: {top node, ..., obj}. An object of no group: {obj}
+getGroupPath = function(_,obj)
+	if not obj.group then
+		return {obj}
+	end
+	local path = {}
+	local function find(node)
+		path[#path + 1] = node
+		if node == obj then
+			return true
+		end
+		if not node.id then
+			for i = 1,#node do
+				if find(node[i]) then
+					return true
 				end
 			end
 		end
+		path[#path] = nil
 	end
-	groups[#groups+1] = objToGroup
-	-- Sort the group elements in ascending order ranking
-	table.sort(groups[#groups],function(one,two) 
+	local root = groupRoot(obj.group)
+	if find(root) then
+		return path
+	end
+	return {root,obj}	-- not in the tree (an inconsistent tree): one level
+end
+
+-- Selection by clicks that walk down the group tree. obj: the object clicked; current: the node selected now (or nil).
+-- If current is on the path from the top of obj's group to obj (and is not obj) the next node down that path is
+-- returned, else the top node (so a click on the deepest node comes back to the whole group).
+nextGroupNode = function(cnvobj,current,obj)
+	local path = getGroupPath(cnvobj,obj)
+	for i = 1,#path-1 do
+		if path[i] == current then
+			return path[i + 1]
+		end
+	end
+	return path[1]
+end
+
+-- Put the objects of the group grp in one block of the drawing order (just under its top object)
+local function orderGroup(cnvobj,grp)
+	table.sort(grp,function(one,two)
 			return one.order < two.order
 	end)
-	-- Update the obj group and collect the order number for each item in the group so they all can be grouped together in the order chain along the object with the highest order
 	local order = cnvobj.drawn.order
 	local grpOrder = {}
-	local grp = objToGroup
 	for i = 1,#grp do
-		grp[i].group = grp		-- Set the object's group to grp
 		grpOrder[i] = grp[i].order	-- record the object's order here
 	end
-	-- Update drawing order array
 	-- All objects in the group get moved along the object with the highest order
 	local pos = grpOrder[#grpOrder]-1	-- -1 because we delete the item from order before inserting it just before the highest order object
 	for i = #grp-1,1,-1 do	-- grp is already sorted in ascending order number so grp[#grp] has the highest order. So start with #grp - 1
@@ -190,8 +227,149 @@ groupObjects = function(cnvobj,objList)
 	for i = 1,#order do
 		order[i].item.order = i
 	end
+end
+
+-- Function to group a bunch of objects listed in objList. An item of objList can also be a node of a group tree. Each
+-- item takes its whole group along: the groups and objects of the list become the members of a new top level (the
+-- groups keep their trees as sub groups).
+-- into (optional): an object or a node of a group: the items join that node instead (an object: the top node of its
+-- group) and no new level is made
+groupObjects = function(cnvobj,objList,into)
+	if not cnvobj or type(cnvobj) ~= "table" then
+		return nil,"Not a valid lua-gl object"
+	end
+	local objs = cnvobj.drawn.obj	-- Data structure of all drawn objects
+	if #objs == 0 then
+		return
+	end
+	local groups = cnvobj.drawn.group	-- Data structure of all groups
+	-- The members: the group of each item (or the object if it is in no group), once each
+	local members,seen = {},{}
+	local function add(item)
+		local leaf = item.id and item or nodeObjects(item)[1]
+		if not leaf then return end
+		local m = leaf.group or leaf
+		if not seen[m] then
+			seen[m] = true
+			members[#members + 1] = m
+		end
+	end
+	local tgtGrp
+	if into then
+		if into.id and not into.group then
+			add(into)	-- an object of no group: an ordinary group with it
+			into = nil
+		else
+			local leaf = into.id and into or nodeObjects(into)[1]
+			if not leaf or not leaf.group then
+				return nil,"into is not in a group"
+			end
+			tgtGrp = leaf.group
+			if into.id then
+				into = groupRoot(tgtGrp)
+			end
+			seen[tgtGrp] = true
+		end
+	end
+	for k = 1,#objList do
+		add(objList[k])
+	end
+	if not tgtGrp and #members < 2 then
+		return true	-- nothing to group
+	end
+	-- Setup undo
+	local key = utility.undopre(cnvobj)
+	local grp,node
+	if tgtGrp then
+		grp = tgtGrp
+		if not grp.tree then
+			-- The flat group gets a tree so that sub groups can be added
+			grp.tree = {}
+			for i = 1,#grp do
+				grp.tree[i] = grp[i]
+			end
+			if into == grp then
+				into = grp.tree
+			end
+		end
+		node = into
+	else
+		grp = {}
+		node = {}
+		grp.tree = node
+		groups[#groups + 1] = grp
+	end
+	for k = 1,#members do
+		local m = members[k]
+		if m.id then
+			node[#node + 1] = m
+			grp[#grp + 1] = m
+		else
+			node[#node + 1] = groupRoot(m)
+			for j = 1,#m do
+				grp[#grp + 1] = m[j]
+			end
+			table.remove(groups,tu.inArray(groups,m))
+		end
+	end
+	for i = 1,#grp do
+		grp[i].group = grp		-- Set the object's group to grp
+	end
+	orderGroup(cnvobj,grp)
 	utility.undopost(cnvobj,key)
 	return true
+end
+
+-- Remove the top level of a group: its members become groups of their own (sub groups) or objects of no group. item:
+-- an object of the group or a node of its tree. Returns true or nil,msg
+ungroupObjects = function(cnvobj,item)
+	if not cnvobj or type(cnvobj) ~= "table" then
+		return nil,"Not a valid lua-gl object"
+	end
+	local leaf = item.id and item or nodeObjects(item)[1]
+	if not leaf or not leaf.group then
+		return nil,"Not a group"
+	end
+	local key = utility.undopre(cnvobj)
+	local groups = cnvobj.drawn.group
+	local grp = leaf.group
+	table.remove(groups,tu.inArray(groups,grp))
+	local root = groupRoot(grp)
+	for i = 1,#root do
+		local m = root[i]
+		if m.id then
+			m.group = nil
+		else
+			local ng = nodeObjects(m)
+			for j = 1,#m do
+				if not m[j].id then
+					ng.tree = m		-- m has sub groups: keep its structure
+					break
+				end
+			end
+			for j = 1,#ng do
+				ng[j].group = ng
+			end
+			groups[#groups + 1] = ng
+		end
+	end
+	utility.undopost(cnvobj,key)
+	return true
+end
+
+-- Take obj out of the tree node (and out of its sub nodes). Sub nodes left empty go too
+local function removeFromTree(node,obj)
+	for i = #node,1,-1 do
+		local m = node[i]
+		if m == obj then
+			table.remove(node,i)
+		elseif not m.id then
+			removeFromTree(m,obj)
+			if #m == 0 then
+				table.remove(node,i)
+			end
+		end
+	end
 end
 
 -- Function to set the object Visual attributes
@@ -291,6 +469,9 @@ removeObj = function(cnvobj,obj)
 			table.remove(cnvobj.drawn.group,tu.inArray(cnvobj.drawn.group,obj.group))
 		end
 		table.remove(obj.group,ind)
+		if obj.group.tree then
+			removeFromTree(obj.group.tree,obj)
+		end
 	end
 	-- remove from object array
 	ind = tu.inArray(cnvobj.drawn.obj,obj)
