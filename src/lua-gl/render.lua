@@ -242,9 +242,21 @@ local function getJunctionAttr(cshape)
 	return f
 end
 
+-- The attribute function of the port markers (viewOptions.portMarker), cached per attribute table
+local portAttr = setmetatable({},{__mode="k"})
+local function getPortAttr(attr)
+	local f = portAttr[attr]
+	if not f then
+		f = GUIFW.getNonFilledObjAttrFunc(attr)
+		portAttr[attr] = f
+	end
+	return f
+end
+
 -- Function to render the drawing on the drawing context ctx (from the backend)
 -- vp is the viewport to render (default is cnvobj.viewPort)
--- showGrid if a boolean overrides cnvobj.viewOptions.gridVisibility
+-- showGrid if a boolean overrides cnvobj.viewOptions.gridVisibility. false is a print: then the port markers
+-- (viewOptions.showPorts) are not drawn either
 function render(cnvobj,ctx,vp,showGrid)
 	local attr = cnvobj.attributes
 	local vOptions = cnvobj.viewOptions
@@ -326,6 +338,18 @@ function render(cnvobj,ctx,vp,showGrid)
 					jshape.draw(cnvobj,ctx,{juncs[j].x-jdx,juncs[j].x+jdx},{juncs[j].y-jdy,juncs[j].y+jdy},item,zoom,xm,ym)
 				end
 			end
+		end
+	end
+	-- The port markers over everything: a small square of the same size on the screen at any zoom
+	local pm = vOptions.portMarker
+	if vOptions.showPorts and showGrid ~= false and pm and #cnvobj.drawn.port > 0 then
+		getPortAttr(pm)(ctx,1)	-- zoom 1: the line width is in pixels at any zoom
+		local d = (pm.size or 4)*zoom
+		local rect = shapes.RECT.draw
+		local ports = cnvobj.drawn.port
+		for j = 1,#ports do
+			local p = ports[j]
+			rect(cnvobj,ctx,{p.x-d,p.x+d},{p.y-d,p.y+d},p,zoom,xm,ym)
 		end
 	end
 	GUIFW.endDraw(ctx)

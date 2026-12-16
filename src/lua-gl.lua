@@ -1317,6 +1317,9 @@ objFuncs = {
 			gridVisibility = <boolean>,	-- (OPTIONAL) if true then grid is visible, default is nil
 			gridMode = <integer>		-- (OPTIONAL) default = 1 (grid points), 2 (rectangular grid)
 			showBlockingRect = <boolean>,-- (OPTIONAL) if true then blocking rectangles are drawn on screen
+			showPorts = <boolean>,		-- (OPTIONAL) if true then a marker is drawn on every port (on screen, not on a print)
+			portMarker = {color=, style=, width=, join=, cap=, size=}	-- the look of the port markers (size: half the side
+										-- of the square in pixels, default 4); a default is set
 			backgroundColor = {R,G,B},	-- Array containing the background color R,G,B, default is {255,255,255}
 			visualProp = <array>,		-- Array containing list of attribute tables that will set the drawing settings for each of the following items:
 					- Items for which attributes need to be set:
@@ -1335,6 +1338,14 @@ objFuncs = {
 		}
 		]]
 		cnvobj.viewOptions.gridMode = cnvobj.viewOptions.gridMode or 1
+		cnvobj.viewOptions.portMarker = cnvobj.viewOptions.portMarker or {
+				color = {220, 0, 220},
+				style = C.CONTINUOUS,
+				width = 1,
+				join = C.MITER,
+				cap = C.CAPFLAT,
+				size = 4,
+			}
 		cnvobj.viewOptions.backgroundColor = cnvobj.viewOptions.backgroundColor or {255,255,255}
 		cnvobj.viewOptions.junction = cnvobj.viewOptions.junction or {
 				dx = 3,
