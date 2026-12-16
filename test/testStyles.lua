@@ -62,7 +62,7 @@ local size0 = juncSize(juncs[1])
 local BLUE,RED = {0,0,255},{255,0,0}
 c:setStyle(conn,{color = BLUE,width = 3})
 lines,juncs = draw()
-check(penOfHorizontal(lines).color == BLUE and penOfVertical(lines).color == BLUE,"the connector style on every segment")
+check(penOfHorizontal(lines).color == BLUE and penOfVertical(lines).color == BLUE,"connector style on all segments")
 check(penOfHorizontal(lines).width == 3,"the style's width")
 check(juncSize(juncs[1]) == size0 + 4,"the junction grows by the width beyond the default")
 check(juncs[1].fill.color == BLUE,"the junction in the widest wire's color")
