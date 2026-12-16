@@ -438,8 +438,8 @@ function generateSegments(cnvobj, X,Y,x, y,segments,router,jumpSeg)
     local destY =  coorc.snapY(y, grdy)
 	
 	if srcX == destX and srcY == destY then
-		-- No distance yet so no segments should be generated
-		return true
+		-- No distance yet so no segments should be generated (the route ends where it starts)
+		return srcX,srcY
 	end
 	local rM = cnvobj.rM
 	--print("Do BFS srcX="..srcX..",srcY="..srcY..",destX="..destX..",destY="..destY..",stepX="..grdx..",stepY="..grdy..",minX="..(minX or "NIL")..",minY="..(minY or "NIL")..",maxX="..(maxX or "NIL")..",maxY="..(maxY or "NIL"))

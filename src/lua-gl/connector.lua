@@ -112,8 +112,9 @@ getConnFromXY = function(cnvobj,x,y,res)
 		local connAdded
 		if #segs == 0 then
 			-- No segments so the connector must be connecting 2 overlapping ports
+			-- (or it is being drawn and has no segment yet: then it has no port either)
 			local prt = conns[i].port[1]
-			if abs(prt.x-x) <= res and abs(prt.y-y) <= res then
+			if prt and abs(prt.x-x) <= res and abs(prt.y-y) <= res then
 				allConns[#allConns + 1] = conns[i]
 				segInfo[#segInfo + 1] = {conn = i,seg = {}}
 			end
@@ -2511,13 +2512,13 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 				end		-- for k = 1,#segBins[i] ends
 				if jcst > 1 then
 					-- More than 1 segment connects the starting point of the ith segment so the starting point is a junction and 1 is the ith segment so that makes more than 2 segments connecting at the starting point of the ith segment
-					if not tu.inArray(junc,{x=segs[i].start_x,y=segs[i].start_y},equalCoordinate) then
-						junc[#junc + 1] = {x=segs[i].start_x,y=segs[i].start_y}
+					if not tu.inArray(junc,{x=segBins[i][j].start_x,y=segBins[i][j].start_y},equalCoordinate) then
+						junc[#junc + 1] = {x=segBins[i][j].start_x,y=segBins[i][j].start_y}
 					end
 				end
 				if jcen > 1 then
-					if not tu.inArray(junc,{x=segs[i].end_x,y=segs[i].end_y},equalCoordinate) then
-						junc[#junc + 1] = {x=segs[i].end_x,y=segs[i].end_y}
+					if not tu.inArray(junc,{x=segBins[i][j].end_x,y=segBins[i][j].end_y},equalCoordinate) then
+						junc[#junc + 1] = {x=segBins[i][j].end_x,y=segBins[i][j].end_y}
 					end
 				end
 			end
