@@ -144,9 +144,9 @@ local function drawGrid(ctx,cnvobj,bColor,xmin,xmax,ymin,ymax,zoom)
 	local w,h = GUIFW.getContextSize(ctx)
 	local grid_x = cnvobj.grid.grid_x
 	local grid_y = cnvobj.grid.grid_y
-	-- The grid lines are drawn with the inverse of the background color
+	-- The grid lines are drawn in viewOptions.gridColor, else the inverse of the background color
 	GUIFW.getNonFilledObjAttrFunc({
-		color = {255-bColor[1],255-bColor[2],255-bColor[3]},
+		color = cnvobj.viewOptions.gridColor or {255-bColor[1],255-bColor[2],255-bColor[3]},
 		style = C.CONTINUOUS,
 		width = 1,
 		join = C.MITER,

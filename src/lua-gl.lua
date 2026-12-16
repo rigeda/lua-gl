@@ -1341,6 +1341,7 @@ objFuncs = {
 			rubberBandAttr = {color=, style=, width=, join=, cap=}	-- the look of cnvobj.rubberBand = {x1,y1,x2,y2} (a
 										-- rectangle the application shows, e.g. while selecting), on screen only
 			backgroundColor = {R,G,B},	-- Array containing the background color R,G,B, default is {255,255,255}
+			gridColor = {R,G,B},		-- (OPTIONAL) the color of the grid lines, default the inverse of the background
 			visualProp = <array>,		-- Array containing list of attribute tables that will set the drawing settings for each of the following items:
 					- Items for which attributes need to be set:
 					- Non filled object		(1)
