@@ -858,6 +858,10 @@ do
 	-- The connector ID of the resultant connector is the lowest connector ID of all the connectors
 	-- Returns the final merged connector together with the list of connector ids that were merged (including the merged connector - which is at the last spot in the list)
 	local shortAndMergeConnector = function(cnvobj,conn)
+		if #conn.segments == 0 then
+			-- A connector without segments only joins overlapping ports: nothing to merge
+			return conn,{conn.id}
+		end
 		local coor = {}
 		-- collect all the segment end points
 		for i = 1,#conn.segments do
@@ -1378,8 +1382,9 @@ function connectOverlapPorts(cnvobj,conn,ports)
 		local allConns,sgmnts = getConnFromXY(cnvobj,X,Y,0)
 		for j = 1,#allConns do
 			conn = allConns[j]
-			-- Check if this connector needs to be processed
-			if all or tu.inArray(splitColl,allConns[j]) then	
+			-- Check if this connector needs to be processed (a connector without segments only joins overlapping ports:
+			-- there is nothing to split)
+			if (all or tu.inArray(splitColl,allConns[j])) and #allConns[j].segments > 0 then	
 				-- This connector lies on the port 
 				
 				-- From this connector disconnect ports[i] if there
