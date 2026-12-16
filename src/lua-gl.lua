@@ -1276,6 +1276,7 @@ objFuncs = {
 		cnvobj.drawndiff = nil	-- key that holds the last action on the drawn table diff (See tableUtils [https://github.com/aryajur/tableUtils)] diffTable)
 					-- drawndiff is not changed or used by lua-gl library
 		cnvobj.highlights = nil	-- highlighted items (display only)
+		cnvobj.styles = nil		-- display styles of connectors and segments (display only, see setStyle)
 		cnvobj.undoState = nil	-- undo recording state of this canvas (see utility.lua). Reset since the drawn table is new.
 		cnvobj.hook = {ids=0}	-- Array of hook structure. See structure of hook in hooks.lua
 		-- .op is a member table used for holding temporary data and setting up modes of operation of the canvas
@@ -1587,6 +1588,18 @@ objFuncs = {
 	end,
 	clearHighlights = function(cnvobj)
 		cnvobj.highlights = nil
+	end,
+	-- Give a connector or a segment structure a display style: attributes {color = {r,g,b}, width = , style = , ...}
+	-- (those missing come from the default connector attributes), or remove it with attr nil. Only the display
+	-- changes: styles are not saved and not recorded for undo. The item's own attributes (and for a segment its
+	-- connector's) come first; a segment's style comes before its connector's. A junction is drawn in the color of
+	-- the widest segment meeting at it, larger by that width beyond the default width. Refresh to see it.
+	setStyle = function(cnvobj,item,attr)
+		cnvobj.styles = cnvobj.styles or setmetatable({},{__mode="k"})
+		cnvobj.styles[item] = attr
+	end,
+	clearStyles = function(cnvobj)
+		cnvobj.styles = nil
 	end,
 
 	-----UTILITY------------

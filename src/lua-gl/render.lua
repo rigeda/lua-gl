@@ -227,6 +227,30 @@ local function highlighted(shape,color)
 	return hs
 end
 
+-- Display styles: cnvobj.styles maps a connector or a segment to attributes (color, width, style, ...; the ones
+-- missing come from the connector default). Like highlights they are only display: not saved, not recorded for undo.
+-- A segment is drawn with its own attributes, else its connector's, else its style, else its connector's style,
+-- else the default.
+local styleShapes = setmetatable({},{__mode="k"})	-- style table -> {base = <default shape>, shape = <shape structure>}
+local styleNum = 200000		-- vAttr numbers of the style shape structures
+local function styled(st,base)
+	local e = styleShapes[st]
+	if e and e.base == base then
+		return e.shape
+	end
+	local a = {}
+	for k,v in pairs(base.attr) do
+		a[k] = v
+	end
+	for k,v in pairs(st) do
+		a[k] = v
+	end
+	styleNum = styleNum + 1
+	local shape = {vAttr = styleNum,visualAttr = GUIFW.getNonFilledObjAttrFunc(a),attr = a}
+	styleShapes[st] = {base = base,shape = shape}
+	return shape
+end
+
 local junctionAttr = setmetatable({},{__mode="k"})
 
 local function getJunctionAttr(cshape)
@@ -290,7 +314,10 @@ function render(cnvobj,ctx,vp,showGrid)
 	local juncs
 	local conn = shapes.CONN
 	local hl = cnvobj.highlights or {}
+	local sty = cnvobj.styles or {}
 	local hc
+	local own,cstyle,juncAt,ws,w0,k1,k2
+	local baseWidth = conn.attr.width or 1
 	for i = 1,#order do
 		item = order[i].item
 		if order[i].type == "object" then
@@ -307,7 +334,11 @@ function render(cnvobj,ctx,vp,showGrid)
 			shapes[item.shape].draw(cnvobj,ctx,item.x,item.y,item,zoom,xm,ym)
 		else
 			-- This is a connector
-			cshape = attr.visualAttr[item] or conn
+			own = attr.visualAttr[item]
+			cstyle = sty[item] and styled(sty[item],conn)
+			cshape = own or cstyle or conn
+			-- the widest segment at each junction: the junction's size and color
+			juncAt = jdx~=0 and jdy~=0 and #item.junction > 0 and {}
 			if hl[item] then
 				cshape = highlighted(cshape,hl[item])
 			end
@@ -318,7 +349,19 @@ function render(cnvobj,ctx,vp,showGrid)
 			segs = item.segments
 			for j = 1,#segs do
 				s = segs[j]
-				shape = attr.visualAttr[s] or conn
+				shape = attr.visualAttr[s] or own or (sty[s] and styled(sty[s],conn)) or cstyle or conn
+				if juncAt then
+					ws = shape.attr and shape.attr.width or baseWidth
+					k1,k2 = s.start_x..","..s.start_y,s.end_x..","..s.end_y
+					w0 = juncAt[k1]
+					if not w0 or (w0.attr and w0.attr.width or baseWidth) < ws then
+						juncAt[k1] = shape
+					end
+					w0 = juncAt[k2]
+					if not w0 or (w0.attr and w0.attr.width or baseWidth) < ws then
+						juncAt[k2] = shape
+					end
+				end
 				hc = hl[s] or hl[item]
 				if hc then
 					shape = highlighted(shape,hc)
@@ -330,12 +373,16 @@ function render(cnvobj,ctx,vp,showGrid)
 				conn.draw(cnvobj,ctx,s.start_x,s.start_y,s.end_x,s.end_y,zoom,xm,ym)
 			end
 			-- Draw the junctions, filled with the connector color
-			if jdx~=0 and jdy~=0 and #item.junction > 0 then
-				getJunctionAttr(cshape)(ctx,zoom)
+			-- (a junction grows with the widest wire meeting at it: by its width beyond the default width)
+			if juncAt then
 				vAttr = -1	-- The attributes changed so the next item must set its attributes
 				juncs = item.junction
 				for j = 1,#juncs do
-					jshape.draw(cnvobj,ctx,{juncs[j].x-jdx,juncs[j].x+jdx},{juncs[j].y-jdy,juncs[j].y+jdy},item,zoom,xm,ym)
+					w0 = juncAt[juncs[j].x..","..juncs[j].y] or cshape
+					ws = (w0.attr and w0.attr.width or baseWidth) - baseWidth
+					if ws < 0 then ws = 0 end
+					getJunctionAttr(hl[item] and cshape or w0)(ctx,zoom)
+					jshape.draw(cnvobj,ctx,{juncs[j].x-jdx-ws,juncs[j].x+jdx+ws},{juncs[j].y-jdy-ws,juncs[j].y+jdy+ws},item,zoom,xm,ym)
 				end
 			end
 		end
