@@ -117,6 +117,12 @@ do
 			end
 		end
 		
+		-- Undo can remove the first custom color from an item. Drop the cached
+		-- drawing functions for saved attributes before rebuilding them below.
+		local visual = cnvobj.attributes.visualAttr
+		for item in pairs(visual) do
+			if item.vattr then visual[item] = nil end
+		end
 		tu.patch(cnvobj.drawn,diff)
 		objs = cnvobj.drawn.obj
 		for i = 1,#objs do
