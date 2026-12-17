@@ -43,8 +43,6 @@ local selList = setmetatable({},{
 			end
 		end
 	})
-local oldAttr = setmetatable({},{__mode="k"})	-- Weak keys to allow the key to be garbage collected
-local visualON = setmetatable({},{__mode="k"})	-- Table to link which items have their selection visual turned ON
 local objSelColor
 local connSelColor
 local callback, selRect, opID
@@ -90,18 +88,19 @@ function selListCopy()
 	local item = {}
 	local objs = {}
 	local conns = {}
-	for i,v in pairs(selList) do
+	for _,v in pairs(selList) do
 		if v.id then
-			item[i] = v
+			item[#item + 1] = v
 			objs[#objs + 1] = v
-		else
+		elseif v.conn and v.seg then
 			local segI = tu.inArray(v.conn.segments,v.seg)
 			if segI then
-				item[i] = {
+				local segment = {
 					conn = v.conn,
 					seg = segI
 				}
-				conns[#conns + 1] = item[i]
+				item[#item + 1] = segment
+				conns[#conns + 1] = segment
 			end
 		end
 	end
@@ -123,125 +122,57 @@ local function inselList(item)
 end
 
 local function addInselList(item)
-	local len = #selListCopy()
-	local index, found
-	for i = len,1,-1 do
-		if selList[i] == nil then
-			index = i
-		elseif not selList[i].id and (not selList[i].conn or not selList[i].seg) then
-			-- Connector selection entry but connector/segment no longer there. 
-			-- Do some garbage collection
-			connList[selList[i]] = nil
-			selList[i] = nil
-			index = i
-		end
-		if item.id then
-			if selList[i] == item then
-				found = true
-				break
-			end
-		elseif selList[i].conn and selList[i].conn == item.conn and selList[i].seg == item.seg then
-			found = true
-			break
-		end
-	end
-	if not found then
-		if not index then
-			index = len + 1
-		end
-		selList[index] = item
+	if not inselList(item) then
+		selList[#selList + 1] = item
 	end
 	return true
 end
 
-local function removeSelListItem(index)
-	if visualON[selList[index]] then
-		visualON[selList[index]] = nil
-		if selList[index].id then
-			cnvobj:removeVisualAttr(selList[index])
-			if oldAttr[selList[index]] then
-				cnvobj:setObjVisualAttr(selList[index],oldAttr[selList[index]].attr,oldAttr[selList[index]].vAttr)
-				oldAttr[selList[index]] = nil
-			end
-			selList[index] = nil
-		elseif selList[index].seg then
-			cnvobj:removeVisualAttr(selList[index].seg)
-			if oldAttr[selList[index].seg] then
-				cnvobj:setSegVisualAttr(selList[index].seg,oldAttr[selList[index].seg].attr,oldAttr[selList[index].seg].vAttr)
-				oldAttr[selList[index].seg] = nil
-			end
-			connList[selList[index]] = nil
-		end
+-- Selection is a display overlay. Saved colors and undo history belong to the drawing.
+local function showHighlight(entry,visible)
+	local item = entry.id and entry or entry.seg
+	if item then
+		local color = entry.id and objSelColor or connSelColor
+		cnvobj:highlight(item,visible and color or nil)
 	end
-	collectgarbage()
+end
+
+local function removeSelListItem(index)
+	local entry = selList[index]
+	showHighlight(entry,false)
+	connList[entry] = nil
+	selList[index] = nil
 end
 
 function deselectAll()
-	-- Remove all special attributes
-	for i,v in pairs(selList) do
+	for i in pairs(selList) do
 		removeSelListItem(i)
 	end
 	GUI.statBarM.title = ""
 end
 
 local function setSelectedDisplay(nocallback)
-	-- Set the selection attribute
-	for i,v in pairs(selList) do
-		local attr
-		if not visualON[v] then
-			visualON[v] = true
-			if v.id then
-				print("Added object "..v.id.." to list.")
-				attr,_,oldAttr[v] = cnvobj:getVisualAttr(v)
-				cnvobj:removeVisualAttr(v)
-				attr = tu.copyTable(attr,{},true)
-				attr.color = objSelColor
-				cnvobj:setObjVisualAttr(v,attr,-1)
-			else
-				if v.seg then
-					print("Added segment "..tu.inArray(v.conn.segments,v.seg).." from connector "..v.conn.id.." to the list")
-					attr,_,oldAttr[v.seg] = cnvobj:getVisualAttr(v.seg)			
-					cnvobj:removeVisualAttr(v.seg)
-					attr = tu.copyTable(attr,{},true)
-					attr.color = connSelColor
-					cnvobj:setSegVisualAttr(v.seg,attr,-1)
-				else
-					connList[v] = nil
-					selList[i] = nil
-				end
-			end	
+	for i,entry in pairs(selList) do
+		if entry.id or entry.seg then
+			showHighlight(entry,true)
+		else
+			removeSelListItem(i)
 		end
 	end
-	GUI.statBarM.title = tostring(#selListCopy()).." selected"
-	cnvobj:refresh()	
-	if not nocallback and callback and type(callback) == "function" and #selListCopy() > 0 then
+	local count = #selListCopy()
+	GUI.statBarM.title = tostring(count).." selected"
+	cnvobj:refresh()
+	if not nocallback and callback and type(callback) == "function" and count > 0 then
 		callback()
 	end
 end
 
--- Function to turn OFF the visual indications of the element being selected
 function turnOFFVisuals()
-	for i,v in pairs(selList) do
-		if visualON[v] then
-			visualON[v] = nil
-			if v.id then
-				cnvobj:removeVisualAttr(v)
-				if oldAttr[v] then
-					cnvobj:setObjVisualAttr(v,oldAttr[v].attr,oldAttr[v].vAttr)
-					oldAttr[v] = nil
-				end
-			elseif v.seg then
-				cnvobj:removeVisualAttr(v.seg)
-				if oldAttr[v.seg] then
-					cnvobj:setSegVisualAttr(v.seg,oldAttr[v.seg].attr,oldAttr[v.seg].vAttr)
-					oldAttr[v.seg] = nil
-				end
-			end
-		end
+	for _,entry in pairs(selList) do
+		showHighlight(entry,false)
 	end
 end
 
--- Function to turn ON the visual indications of the element being selected
 function turnONVisuals()
 	setSelectedDisplay(true)
 end

@@ -12,6 +12,7 @@
 -- GUI.mainArea is the panel for the canvas: create the canvas with it as the parent and add it with GUI.addCanvas(cnv)
 
 local wx = wx
+local colorPicker = require("colorPicker")
 
 local ICONSIZE = wx.wxSize(32,32)
 
@@ -180,6 +181,8 @@ GUI.toolbar.buttons = {
 local B = GUI.toolbar.buttons
 
 GUI.toolbar.top = wx.wxToolBar(GUI.mainDlg,wx.wxID_ANY,wx.wxDefaultPosition,wx.wxDefaultSize,wx.wxTB_HORIZONTAL+wx.wxTB_FLAT+wx.wxTB_NODIVIDER)
+B.colorPicker = colorPicker.new(GUI.toolbar.top,nil,"Color...")
+B.colorPicker.control:SetToolTip("Recolor selected items and choose the color for new items")
 -- The connector mode drop down list
 do
 	local choices = {"Manual","Manual Orthogonal","Guided Orthogonal","Auto Router"}
@@ -212,6 +215,7 @@ addButtons(GUI.toolbar.top,{
 	B.printButton,
 	B.undoButton,
 	B.redoButton,
+	B.colorPicker,
 	B.connModeList,
 	B.terminalButton,
 })
