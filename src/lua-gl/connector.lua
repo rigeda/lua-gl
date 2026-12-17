@@ -355,6 +355,30 @@ local function findDangling(cnvobj,segs,chkports)
 	return s,e
 end
 
+-- Both halves of a split wire retain the segment's own color and line style.
+local function splitSegment(cnvobj,segs,index,x,y)
+	local original = segs[index]
+	local tail = {start_x=x,start_y=y,end_x=original.end_x,end_y=original.end_y}
+	if original.vattr then
+		setSegVisualAttr(cnvobj,tail,original.vattr)
+	end
+	local rm = cnvobj.rM
+	rm:removeSegment(original)
+	original.end_x,original.end_y = x,y
+	table.insert(segs,index+1,tail)
+	rm:addSegment(tail,x,y,tail.end_x,tail.end_y)
+	rm:addSegment(original,original.start_x,original.start_y,x,y)
+end
+
+-- Collinear neighbors can share an endpoint without sharing a style.
+local function touchesOnly(a,b)
+	local a1,a2,b1,b2 = a.start_x,a.end_x,b.start_x,b.end_x
+	if a1 == a2 then
+		a1,a2,b1,b2 = a.start_y,a.end_y,b.start_y,b.end_y
+	end
+	return max(a1,a2) == min(b1,b2) or min(a1,a2) == max(b1,b2)
+end
+
 -- Function to check whether segments are valid and if any segments need to be split further or merged and overlaps are removed and junctions are regenerated
 -- This function does not touch the ports of the connector nor check their validity
 local function repairSegAndJunc(cnvobj,conn)
@@ -706,6 +730,16 @@ local function repairSegAndJunc(cnvobj,conn)
 					end		-- if check C lies on AB ends
 				end		-- if sameeqn then ends here
 			end		-- if i ~= j then ends here
+			if overlap and (segs[i].vattr or segs[j].vattr) then
+				local attr = segs[i].vattr
+				if attr and tu.compareTables(attr,segs[j].vattr) then
+					for _,segment in pairs(newSegs) do
+						if not segment.vattr then setSegVisualAttr(cnvobj,segment,attr) end
+					end
+				elseif touchesOnly(segs[i],segs[j]) then
+					overlap = false
+				end
+			end
 			if overlap then
 				-- Handle the merge of the new segments here
 				local pos
@@ -773,17 +807,7 @@ local function repairSegAndJunc(cnvobj,conn)
 						-- Check whether any of the end points match X,Y (allSegs[i].x,allSegs[i].y)
 						if not(segs[j].start_x == X and segs[j].start_y == Y or segs[j].end_x == X and segs[j].end_y == Y) then 
 							-- The point X,Y lies somewhere on this segment in between so split the segment into 2
-							rm:removeSegment(segs[j])
-							table.insert(segs,j+1,{
-								start_x = X,
-								start_y = Y,
-								end_x = segs[j].end_x,
-								end_y = segs[j].end_y
-							})
-							rm:addSegment(segs[j+1],segs[j+1].start_x,segs[j+1].start_y,segs[j+1].end_x,segs[j+1].end_y)
-							segs[j].end_x = X
-							segs[j].end_y = Y
-							rm:addSegment(segs[j],segs[j].start_x,segs[j].start_y,segs[j].end_x,segs[j].end_y)
+							splitSegment(cnvobj,segs,j,X,Y)
 							donecoor[X][Y] = donecoor[X][Y] + 2		-- 2 more end points now added at this point
 							i = 1	-- Restart from beginning
 						end
@@ -815,17 +839,7 @@ local function repairSegAndJunc(cnvobj,conn)
 						-- Check whether any of the end points match X,Y (allSegs[i].x,allSegs[i].y)
 						if not(segs[j].start_x == X and segs[j].start_y == Y or segs[j].end_x == X and segs[j].end_y == Y) then 
 							-- The point X,Y lies somewhere on this segment in between so split the segment into 2
-							rm:removeSegment(segs[j])
-							table.insert(segs,j+1,{
-								start_x = X,
-								start_y = Y,
-								end_x = segs[j].end_x,
-								end_y = segs[j].end_y
-							})
-							rm:addSegment(segs[j+1],segs[j+1].start_x,segs[j+1].start_y,segs[j+1].end_x,segs[j+1].end_y)
-							segs[j].end_x = X
-							segs[j].end_y = Y
-							rm:addSegment(segs[j],segs[j].start_x,segs[j].start_y,segs[j].end_x,segs[j].end_y)
+							splitSegment(cnvobj,segs,j,X,Y)
 							donecoor[X][Y] = donecoor[X][Y] + 2		-- 2 more end points now added at this point
 							i = 1	-- Restart from beginning
 						end
@@ -935,7 +949,13 @@ do
 				maxOrder = conns[allSegs[i].conn].order				-- Get the max order of all the connectors which will be used for the master connector
 			end
 			-- Copy the segments over
-			local segTableS = conns[allSegs[i].conn].segments
+			local source = conns[allSegs[i].conn]
+			local segTableS = source.segments
+			-- Joining a colored branch must not recolor the existing network.
+			local branchAttr = source.vattr
+			if branchAttr and tu.compareTables(branchAttr,connM.vattr) then
+				branchAttr = nil
+			end
 			for i = 1,#segTableS do
 				local one = segTableS[i]
 				local found
@@ -952,6 +972,9 @@ do
 					end
 				end
 				if not found then
+					if branchAttr and not one.vattr then
+						setSegVisualAttr(cnvobj,one,branchAttr)
+					end
 					segTableD[#segTableD + 1] = one
 				end
 			end
@@ -983,12 +1006,6 @@ do
 			-- Copy the junctions
 			local juncS = conns[allSegs[i].conn].junction
 			tu.mergeArrays(juncS,juncD,nil,equalCoordinate)
-			-- Copy visual attributes if any
-			local  vattrS = conns[allSegs[i].conn].vattr
-			if vattrS and not connM.vattr then
-				connM.vattr = tu.copyTable(vattrS,{},true)
-				cnvobj.attributes.visualAttr[connM] = cnvobj.attributes.visualAttr[conns[allSegs[i].conn]]
-			end
 		end		-- for i = 1,#allSegs-1 do	 ends 
 		-- Create a list of connector IDs that were merged
 		local mergedIDs = {}
@@ -1070,7 +1087,6 @@ end
 local function splitConnectorAtCoor(cnvobj,conn,X,Y)
 	-- First check if coor is in the middle of a segment. If it is then split the segment to make coor at the end
 	local allConns,sgmnts = getConnFromXY(cnvobj,X,Y,0)
-	local rm = cnvobj.rM	-- routing Matrix
 	local segs = conn.segments
 	for j = 1,#allConns do
 		if allConns[j] == conn then
@@ -1082,17 +1098,7 @@ local function splitConnectorAtCoor(cnvobj,conn,X,Y)
 				-- Check whether any of the end points match X,Y
 				if not(segs[k].start_x == X and segs[k].start_y == Y or segs[k].end_x == X and segs[k].end_y == Y) then 
 					-- The point X,Y lies somewhere on this segment in between so split the segment into 2
-					rm:removeSegment(segs[k])
-					table.insert(segs,k+1,{
-						start_x = X,
-						start_y = Y,
-						end_x = segs[k].end_x,
-						end_y = segs[k].end_y
-					})
-					rm:addSegment(segs[k+1],segs[k+1].start_x,segs[k+1].start_y,segs[k+1].end_x,segs[k+1].end_y)
-					segs[k].end_x = X
-					segs[k].end_y = Y
-					rm:addSegment(segs[k],segs[k].start_x,segs[k].start_y,segs[k].end_x,segs[k].end_y)
+					splitSegment(cnvobj,segs,k,X,Y)
 				end
 			end
 			break	-- The connector has only 1 entry in allConns as returned by getConnFromXY
@@ -2400,9 +2406,15 @@ end
 --	= 1 generate jumping Segment and set its visual attribute to the default jumping segment visual attribute from the visualProp table
 -- 	= 2 generate jumping segment but don't set any special attribute
 --  = 0 then do not generate jumping segment
-drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
+-- attr is the optional line style of the new connector, as for setConnVisualAttr.
+drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag,attr)
 	if not cnvobj or type(cnvobj) ~= "table" then
 		return nil,"Not a valid lua-gl object"
+	end
+	if attr then
+		local ok,kind = utility.validateVisualAttr(attr)
+		if not ok then return nil,kind end
+		if kind ~= "NONFILLED" then return nil,"Expected connector line attributes" end
 	end
 	-- Check whether this is an interactive move or not
 	local interactive
@@ -2535,6 +2547,7 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 				port={}
 			}
 			newConns[#newConns + 1] = conn[#conn]
+			if attr then setConnVisualAttr(cnvobj,conn[#conn],attr) end
 			conn.ids = conn.ids + 1
 			-- Add the connector to the order array
 			cnvobj.drawn.order[#cnvobj.drawn.order + 1] = {
@@ -2651,6 +2664,7 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 					junction={},
 					port={}
 				}
+				if attr then setConnVisualAttr(cnvobj,cnvobj.drawn.conn[cIndex],attr) end
 				-- Update the connector id counter
 				cnvobj.drawn.conn.ids = cnvobj.drawn.conn.ids + 1
 				-- Add the connector to be drawn in the order array
@@ -2666,6 +2680,15 @@ drawConnector  = function(cnvobj,segs,finalRouter,jsFinal,dragRouter,jsDrag)
 				table.remove(connector.segments,i)
 			end
 			op.fin.x,op.fin.y = router.generateSegments(cnvobj, startX,startY,x, y,connector.segments,dragRouter,jsDrag)
+			-- A jumping segment has its own dashed style, which takes precedence
+			-- over the connector's attributes when rendering.
+			local last = connector.segments[#connector.segments]
+			local jump = cnvobj.attributes.visualAttr[last]
+			if attr and jump and jump.vAttr == 5 then
+				local dashed = tu.copyTable(jump.attr,{},true)
+				dashed.color = attr.color
+				setSegVisualAttr(cnvobj,last,dashed)
+			end
 			cnvobj:refresh()
 		end			
 	end
