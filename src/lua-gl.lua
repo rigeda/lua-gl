@@ -1250,6 +1250,8 @@ objFuncs = {
 		return table.unpack(retVal)
 	end,
 
+	-- Erase the drawing: end any operation in progress, remove everything drawn and set the canvas up again
+	-- with its defaults
 	erase = function(cnvobj)
 		if not cnvobj or type(cnvobj) ~= "table" or getmetatable(cnvobj).__index ~= objFuncs then
 			return nil,"Not a valid lua-gl object"
@@ -1501,6 +1503,7 @@ objFuncs = {
 		return true
 	end,	-- erase ends
 	
+	-- Redraw the canvas (after changes, to see them)
 	refresh = function(cnvobj)
 		GUIFW.redraw(cnvobj)
 	end,
@@ -1518,6 +1521,7 @@ objFuncs = {
 	getConninRect = conn.getConninRect,
 	getSegTree = conn.getSegTree,
 	checkSegment = function(cnvobj,seg) return cnvobj.rM:getSegment(seg) and true end,	-- To check if segment present
+	-- true (its index) when the connector structure is in the drawing
 	checkConn = function(cnvobj,conn) return tu.inArray(cnvobj.drawn.conn,conn) end,
 	--setConnVisualAttr = conn.setConnVisualAttr,
 	---- HOOKS--------------
@@ -1529,6 +1533,7 @@ objFuncs = {
 	removePort = ports.removePort,			-- Remove a port given the portID
 	getPortFromID = ports.getPortFromID,	-- Get the port structure from the port ID
 	getPortFromXY = ports.getPortFromXY,	-- get the port structure close to x,y
+	-- true (its index) when the port structure is in the drawing
 	checkPort = function(cnvobj,port) return tu.inArray(cnvobj.drawn.port,port) end,
 	---- OBJECTS------------
 	drawObj = objects.drawObj,				-- Draw object
@@ -1545,6 +1550,7 @@ objFuncs = {
 	getObjFromXY = objects.getObjFromXY,
 	getObjinRect = objects.getObjinRect,
 	populateGroupMembers = objects.populateGroupMembers,
+	-- true (its index) when the object structure is in the drawing
 	checkObj = function(cnvobj,obj) return tu.inArray(cnvobj.drawn.obj,obj) end,
 	--setObjVisualAttr = objects.setObjVisualAttr,
 	-----GRAPHICS-----------
@@ -1587,6 +1593,7 @@ objFuncs = {
 		cnvobj.highlights = cnvobj.highlights or setmetatable({},{__mode="k"})
 		cnvobj.highlights[item] = color
 	end,
+	-- Remove every highlight (refresh to see it)
 	clearHighlights = function(cnvobj)
 		cnvobj.highlights = nil
 	end,
@@ -1599,6 +1606,7 @@ objFuncs = {
 		cnvobj.styles = cnvobj.styles or setmetatable({},{__mode="k"})
 		cnvobj.styles[item] = attr
 	end,
+	-- Remove every display style set with setStyle (refresh to see it)
 	clearStyles = function(cnvobj)
 		cnvobj.styles = nil
 	end,
@@ -1618,11 +1626,13 @@ objFuncs = {
 		end
 		return x1,y1,x2,y2
 	end,
+	-- x,y on the grid when snapping to the grid is on (else as they are)
 	snap = function(cnvobj,x,y)
 		local grdx,grdy = cnvobj.grid.snapGrid and cnvobj.grid.grid_x or 1, cnvobj.grid.snapGrid and cnvobj.grid.grid_y or 1
 		return coorc.snapX(x, grdx),coorc.snapY(y, grdy)	
 	end,
 	undo = utility.doundo,
+	-- Check a drawn data table (canvas.drawn) for consistency: true, or false and what is wrong
 	checkData = function(drawnData)
 		return utility.checkDrawn({drawn=drawnData})
 	end

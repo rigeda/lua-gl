@@ -31,6 +31,7 @@ end
 ]]
 -- The port structure is located at cnvobj.drawn.port
 
+-- The ports at x,y (within half a grid step): an array of port structures
 getPortFromXY = function(cnvobj, x, y)
 	if not cnvobj or type(cnvobj) ~= "table" then
 		return nil,"Not a valid lua-gl object"
@@ -49,6 +50,7 @@ getPortFromXY = function(cnvobj, x, y)
 	return allPorts
 end
 
+-- The port structure with this id (P<num>), or nil
 getPortFromID = function(cnvobj,portID)
 	if not cnvobj or type(cnvobj) ~= "table" then
 		return nil,"Not a valid lua-gl object"

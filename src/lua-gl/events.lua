@@ -240,22 +240,27 @@ function motionEvent(cnvobj,x,y,status)
 end
 
 -- Functions to read the status table of a mouse event
+-- true when Ctrl was down in the mouse event's status
 function isctrl(status)
 	return status.ctrl
 end
 
+-- true when Shift was down in the mouse event's status
 function isshift(status)
 	return status.shift
 end
 
+-- true when the mouse event's status is a double click
 function isdouble(status)
 	return status.double
 end
 
+-- true when Alt was down in the mouse event's status
 function isalt(status)
 	return status.alt
 end
 
+-- true when the system key (Windows / Command) was down in the mouse event's status
 function issys(status)
 	return status.sys
 end

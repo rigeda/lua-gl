@@ -473,6 +473,8 @@ local function makeFont(typeface,style,size)
 	return font
 end
 
+-- The function that sets a text's attributes on the canvas, from attr = {color =, typeface =, size =, style =,
+-- align =, orient =} (checked by utility.validateVisualAttr)
 function getTextAttrFunc(attr)
 	local typeface = attr.typeface
 	local style = attr.style or C.PLAIN
@@ -525,8 +527,8 @@ function textBounds(cnvobj,attrFunc,x,y,str)
 	return corners
 end
 
--- Function to convert the font size in points to pixels on the screen
 local screenPPI
+-- Function to convert the font size in points to pixels on the screen
 function fontPt2Pixel(cnvobj,points)
 	if not screenPPI then
 		local sdc = wx.wxScreenDC()
@@ -558,6 +560,7 @@ local function makePen(col,width,style,join,cap)
 	return pen
 end
 
+-- The function that sets a line's attributes on the canvas, from attr = {color =, style =, width =, join =, cap =}
 function getNonFilledObjAttrFunc(attr)
 	local col = colour(attr.color)
 	local style = attr.style
@@ -593,6 +596,8 @@ local function bitmapBrush(m,pixel)
 	return brush
 end
 
+-- The function that sets a fill's attributes on the canvas, from attr = {color =, bopa =, style =, hatch =,
+-- stipple =, pattern =}
 function getFilledObjAttrFunc(attr)
 	local col = colour(attr.color)
 	local opaque = attr.bopa == C.OPAQUE

@@ -71,10 +71,12 @@ end
 function redraw(cnvobj)
 end
 
+-- Function to return the mouse position in canvas coordinates (headless: the one set with setMouseOnCanvas)
 function getMouseOnCanvas(cnvobj)
 	return cnvobj.cnv.mouse.x,cnvobj.cnv.mouse.y
 end
 
+-- Function to put the mouse pointer at the canvas coordinates (headless: remembered for getMouseOnCanvas)
 function setMouseOnCanvas(cnvobj,x,y)
 	cnvobj.cnv.mouse.x,cnvobj.cnv.mouse.y = x,y
 	return true
@@ -186,6 +188,7 @@ local lineDashes = {
 	[C.DASH_DOT_DOT] = {8,3,2,3,2,3},
 }
 
+-- The function that sets a line's attributes on the canvas, from attr = {color =, style =, width =, join =, cap =}
 function getNonFilledObjAttrFunc(attr)
 	local pens = {}	-- for each pixel width
 	return function(ctx,zoom)
@@ -206,6 +209,8 @@ function getNonFilledObjAttrFunc(attr)
 	end
 end
 
+-- The function that sets a fill's attributes on the canvas, from attr = {color =, bopa =, style =, hatch =,
+-- stipple =, pattern =}
 function getFilledObjAttrFunc(attr)
 	local fill = {
 		color = attr.color,
@@ -220,6 +225,8 @@ function getFilledObjAttrFunc(attr)
 	end
 end
 
+-- The function that sets a text's attributes on the canvas, from attr = {color =, typeface =, size =, style =,
+-- align =, orient =} (checked by utility.validateVisualAttr)
 function getTextAttrFunc(attr)
 	local fonts = {}	-- for each pixel size
 	return function(ctx,zoom)
@@ -299,6 +306,7 @@ function textBounds(cnvobj,attrFunc,x,y,str)
 	return corners
 end
 
+-- Function to convert the font size in points to pixels on the screen (headless: 96 pixels per inch)
 function fontPt2Pixel(cnvobj,points)
 	return floor(points*96/72+0.5)
 end

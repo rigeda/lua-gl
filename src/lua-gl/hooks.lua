@@ -91,6 +91,7 @@ addHook = function(cnvobj,key,func,info)
 	return hook.id
 end
 
+-- Remove the hook with this id (what addHook returned)
 removeHook = function(cnvobj,id)
 	if not cnvobj or type(cnvobj) ~= "table" or not id then
 		return
