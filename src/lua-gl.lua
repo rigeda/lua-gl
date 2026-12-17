@@ -1604,6 +1604,20 @@ objFuncs = {
 	end,
 
 	-----UTILITY------------
+	-- The box of a TEXT object in database coordinates at zoom 1: xmin,ymin,xmax,ymax (nil for another object)
+	textBounds = function(cnvobj,obj)
+		if not obj or obj.shape ~= "TEXT" then
+			return nil
+		end
+		local shape = cnvobj.attributes.visualAttr[obj] or RENDER.shapes.TEXT
+		local r = GUIFW.textBounds(cnvobj,shape.visualAttr,obj.x[1],obj.y[1],obj.data.text or "")
+		local x1,y1,x2,y2 = r[1],r[2],r[1],r[2]
+		for k = 3,7,2 do
+			x1,x2 = math.min(x1,r[k]),math.max(x2,r[k])
+			y1,y2 = math.min(y1,r[k+1]),math.max(y2,r[k+1])
+		end
+		return x1,y1,x2,y2
+	end,
 	snap = function(cnvobj,x,y)
 		local grdx,grdy = cnvobj.grid.snapGrid and cnvobj.grid.grid_x or 1, cnvobj.grid.snapGrid and cnvobj.grid.grid_y or 1
 		return coorc.snapX(x, grdx),coorc.snapY(y, grdy)	
