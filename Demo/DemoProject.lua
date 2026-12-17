@@ -2,6 +2,7 @@
 require("submodsearcher")
 require("wx")	-- before lua-gl so that lua-gl uses its wx backend
 local LGL = require("lua-gl")
+local drawingColor = require("drawingColor")
 local tu = require("tableUtils")
 local form = require("form")
 local pickList = require("pickList")
@@ -146,6 +147,29 @@ do
 end
 
 --********************* Callbacks *************
+
+-- Keep each tool's own defaults until the user chooses a drawing color.
+local activeColor
+local function resetDrawingColor()
+	activeColor = nil
+	GUI.toolbar.buttons.colorPicker:setColor(cnvobj:getVisualAttr({shape = "LINE"}).color)
+end
+resetDrawingColor()
+
+function GUI.toolbar.buttons.colorPicker:action(rgb)
+	local items = #op == 0 and sel.selListCopy() or {}
+	if #items > 0 then
+		local ok,err = drawingColor.apply(cnvobj,items,rgb)
+		if not ok then
+			GUI.errorMessage("Color",err)
+			return false
+		end
+		sel.deselectAll()
+		cnvobj:refresh()
+	end
+	activeColor = rgb
+	cnvobj.cnv:SetFocus()
+end
 
 -- Undo button action
 function GUI.toolbar.buttons.undoButton:action()
@@ -428,159 +452,37 @@ function GUI.toolbar.buttons.addComponentButton:action()
 	end
 end
 
--- Draw line object
-function GUI.toolbar.buttons.lineButton:action()
-	-- Non interactive line draw
-	--[[cnvobj:drawObj("LINE",{
-			{x=10,y=10},
-			{x=100,y=100}
-		})]]
-	--cnvobj:refresh()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("LINE")	-- interactive line drawing
-		return true	-- To set op mode to LUAGL
+-- Every shape starts with two points. Arcs also need the start and end angles.
+local function bindShapeTool(button,shape,name)
+	local messages = {"Click starting point for "..name,"Click ending point for "..name}
+	if shape == "ARC" or shape == "FILLEDARC" then
+		messages[3] = "Click to mark starting angle of the arc"
+		messages[4] = "Click to mark ending angle of the arc"
 	end
-	local function finish()
-		cnvobj.op[opptr].finish()
+	function button:action()
+		local operation
+		local function start()
+			local attr = drawingColor.forShape(cnvobj,shape,activeColor)
+			operation = cnvobj:drawObj(shape,nil,nil,attr)
+			return true
+		end
+		local function finish()
+			cnvobj.op[operation].finish()
+		end
+		local function waitForClick() end
+		manageClicks(messages,{waitForClick,start},{waitForClick,finish,finish,finish})
 	end
-	local function dummy() end
-	manageClicks({			-- 1 click and then operation end
-			"Click starting point for line",
-			"Click ending point for line"
-		},{dummy,cb},{dummy,finish}
-	)
 end
 
--- Draw rectangle object
-function GUI.toolbar.buttons.rectButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("RECT")	-- interactive rectangle drawing
-		return true	-- To set op mode to LUAGL
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({			-- 1 click and then operation end
-			"Click starting point for rectangle",
-			"Click ending point for rectangle"
-		},{dummy,cb},{dummy,finish}
-	)
-end
-
--- Draw filled rectangle object
-function GUI.toolbar.buttons.fRectButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("FILLEDRECT")	-- interactive filled rectangle drawing
-		return true	-- To set op mode to LUAGL		
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({			-- 1 click and then operation end
-			"Click starting point for rectangle",
-			"Click ending point for rectangle"
-		},{dummy,cb},{dummy,finish}
-	)
-end
-
--- Draw blocking rectangle object
-function GUI.toolbar.buttons.bRectButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("BLOCKINGRECT")	-- interactive blocking rectangle drawing
-		return true	-- To set op mode to LUAGL
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({			-- 1 click and then operation end
-			"Click starting point for rectangle",
-			"Click ending point for rectangle"
-		},{dummy,cb},{dummy,finish}
-	)
-end
-
--- Draw ellipse object
-function GUI.toolbar.buttons.elliButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("ELLIPSE")	-- interactive ellipse drawing
-		return true	-- To set op mode to LUAGL
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({			-- 1 click and then operation end
-			"Click starting point for ellipse",
-			"Click ending point for ellipse"
-		},{dummy,cb},{dummy,finish}
-	)
-end
-
--- Draw filled ellipse object
-function GUI.toolbar.buttons.fElliButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("FILLEDELLIPSE")	-- interactive filled ellipse drawing
-		return true	-- To set op mode to LUAGL
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({			-- 1 click and then operation end
-			"Click starting point for ellipse",
-			"Click ending point for ellipse"
-		},{dummy,cb},{dummy,finish}
-	)
-end
-
--- Draw Arc
-function GUI.toolbar.buttons.arcButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("ARC")
-		return true	-- To set op mode to LUAGL
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({		-- 3 clicks and then operation end
-			"Click starting point for ellipse",
-			"Click ending point for ellipse",
-			"Click to mark starting angle of the arc",
-			"Click to mark ending angle of the arc"
-		},{dummy,cb},{dummy,finish,finish,finish}
-	)
-end
-
--- Draw Sector
-function GUI.toolbar.buttons.filledarcButton:action()
-	local opptr
-	local function cb()
-		opptr = cnvobj:drawObj("FILLEDARC")
-		return true	-- To set op mode to LUAGL
-	end
-	local function finish()
-		cnvobj.op[opptr].finish()
-	end
-	local function dummy() end
-	manageClicks({		-- 3 clicks and then operation end
-			"Click starting point for ellipse",
-			"Click ending point for ellipse",
-			"Click to mark starting angle of the arc",
-			"Click to mark ending angle of the arc"
-		},{dummy,cb},{dummy,finish,finish,finish}
-	)
-end
+local tools = GUI.toolbar.buttons
+bindShapeTool(tools.lineButton,"LINE","line")
+bindShapeTool(tools.rectButton,"RECT","rectangle")
+bindShapeTool(tools.fRectButton,"FILLEDRECT","rectangle")
+bindShapeTool(tools.bRectButton,"BLOCKINGRECT","rectangle")
+bindShapeTool(tools.elliButton,"ELLIPSE","ellipse")
+bindShapeTool(tools.fElliButton,"FILLEDELLIPSE","ellipse")
+bindShapeTool(tools.arcButton,"ARC","ellipse")
+bindShapeTool(tools.filledarcButton,"FILLEDARC","ellipse")
 
 -- Draw text object
 function GUI.toolbar.buttons.textButton:action()
@@ -603,10 +505,11 @@ function GUI.toolbar.buttons.textButton:action()
 	}
 	local DEFAULTALIGN = 12	-- base right
 	local defaultFont = wx.wxFont(12,wx.wxFONTFAMILY_TELETYPE,wx.wxFONTSTYLE_NORMAL,wx.wxFONTWEIGHT_NORMAL,false,"Courier New")
+	local defaultColor = cnvobj:getVisualAttr({shape = "TEXT"}).color
 	local v = form.ask(GUI.mainDlg,"Enter Text information",{
 			{label = "Text",kind = "multiline",value = ""},
 			{label = "Font",kind = "font",value = defaultFont},
-			{label = "Color",kind = "colour",value = {0,0,0}},
+			{label = "Color",kind = "colour",value = activeColor or defaultColor},
 			{label = "Alignment",kind = "choice",options = alignList,value = DEFAULTALIGN},
 			{label = "Orientation (degrees)",kind = "int",min = 0,max = 360,value = 0},
 		})
@@ -617,23 +520,23 @@ function GUI.toolbar.buttons.textButton:action()
 			-- Create a representation of the text at the location of the mouse pointer and then start its move
 			-- Set refX,refY as the mouse coordinate on the canvas
 			local refX,refY = cnvobj:snap(cnvobj:sCoor2dCoor(cnvobj:getMouseOnCanvas()))
-			local o = cnvobj:drawObj("TEXT",{{x=refX,y=refY}},{text=text})
-			-- If the formatting is not the same as the default then add a formatting attribute for the text
+			local attr
 			local style = c.PLAIN
 			if font:GetWeight() >= wx.wxFONTWEIGHT_BOLD then style = style + c.BOLD end
 			if font:GetStyle() ~= wx.wxFONTSTYLE_NORMAL then style = style + c.ITALIC end
 			if font:GetUnderlined() then style = style + c.UNDERLINE end
 			if font:GetStrikethrough() then style = style + c.STRIKEOUT end
-			local isDefault = color[1] == 0 and color[2] == 0 and color[3] == 0 and as == DEFAULTALIGN and ori == 0 and
-				style == c.PLAIN and font:GetFaceName() == defaultFont:GetFaceName() and font:GetPointSize() == defaultFont:GetPointSize()
+			local isDefault = tu.compareTables(color,defaultColor) and as == DEFAULTALIGN and ori == 0
+				and style == c.PLAIN and font:GetFaceName() == defaultFont:GetFaceName()
+				and font:GetPointSize() == defaultFont:GetPointSize()
 			if not isDefault then
-				-- Also add the attribute to the object
-				o.vattr = {color = color,typeface = font:GetFaceName(),style = style,size = cnvobj:fontPt2Pixel(font:GetPointSize()),align = align[alignList[as]],orient = ori}
-				cnvobj.attributes.visualAttr[o] = {
-					visualAttr = cnvobj.getTextAttrFunc(o.vattr),
-					vAttr = -1	-- Unique attribute not stored in the bank
+				attr = {
+					color = color, typeface = font:GetFaceName(), style = style,
+					size = cnvobj:fontPt2Pixel(font:GetPointSize()),
+					align = align[alignList[as]], orient = ori
 				}
 			end
+			local o = cnvobj:drawObj("TEXT",{{x=refX,y=refY}},{text=text},attr)
 			opptrlgl = cnvobj:moveObj({o})
 			return true	-- Set operation as LUAGL
 		end
@@ -690,9 +593,7 @@ function GUI.toolbar.buttons.copyButton:action()
 			table.remove(op,opptr)	-- manageClicks manages its own operation table
 		end
 		-- Get the copy of the selected items
-		sel.turnOFFVisuals()	-- Turn off the selection visuals so that when Lua-GL copies those elements they selection visual attributes do not become the default visual attributes of the copied items
 		local copy = cnvobj:copy((sel.selListCopy()))
-		sel.turnONVisuals()
 		copyStr = tu.t2sr(copy)
 		manageClicks({		-- 1 click then setup operation end
 				"Click to copy",
@@ -1176,7 +1077,8 @@ do
 		end
 		local opptr
 		local function cb()
-			opptr = cnvobj:drawConnector(nil,router1,js1,router2,js2)
+			local attr = drawingColor.forShape(cnvobj,"CONN",activeColor)
+			opptr = cnvobj:drawConnector(nil,router1,js1,router2,js2,attr)
 			return true	-- To set op mode to LUAGL
 		end
 		local function finish()
@@ -1200,6 +1102,7 @@ end
 function GUI.toolbar.buttons.newButton:action()
 	cnvobj:erase()
 	sel.deselectAll()
+	resetDrawingColor()
 	clearHelpTextStack()
 	sel.pauseSelection()
 	-- Initialize undo/redo system

@@ -11,6 +11,7 @@
 --	"colour"	a {R,G,B} table
 -- values is an array with the value of each field in the order of the fields
 local wx = wx
+local colorPicker = require("colorPicker")
 
 local M = {}
 
@@ -34,13 +35,12 @@ function M.ask(parent,title,fields)
 		elseif f.kind == "font" then
 			c = wx.wxFontPickerCtrl(dlg,wx.wxID_ANY,f.value or wx.wxNORMAL_FONT)
 		elseif f.kind == "colour" then
-			local v = f.value or {0,0,0}
-			c = wx.wxColourPickerCtrl(dlg,wx.wxID_ANY,wx.wxColour(v[1],v[2],v[3]))
+			c = colorPicker.new(dlg,f.value)
 		else
 			error("Unknown field kind "..tostring(f.kind))
 		end
 		controls[i] = c
-		grid:Add(c,1,wx.wxEXPAND)
+		grid:Add(f.kind == "colour" and c.control or c,1,wx.wxEXPAND)
 	end
 	local vbox = wx.wxBoxSizer(wx.wxVERTICAL)
 	vbox:Add(grid,1,wx.wxEXPAND+wx.wxALL,10)
@@ -61,8 +61,7 @@ function M.ask(parent,title,fields)
 			elseif f.kind == "font" then
 				values[i] = c:GetSelectedFont()
 			elseif f.kind == "colour" then
-				local col = c:GetColour()
-				values[i] = {col:Red(),col:Green(),col:Blue()}
+				values[i] = c:getColor()
 			end
 		end
 	end
