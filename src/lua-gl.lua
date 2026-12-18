@@ -1291,6 +1291,7 @@ objFuncs = {
 							-- * MOVEOBJ = An object is being moved in interactive mode
 							-- * DRAGOBJ = An object is being dragged in interactive mode
 							-- * DRAWOBJ = An object is being drawn in interactive mode
+							-- * RESIZEOBJ = An object is being resized by a handle in interactive mode
 			finish = nil,	-- When set by a function calling that function will end the mode and reset the operation and the operation table back
 			-- DRAWCONN
 			connID = nil,	-- String containing the connector ID during interactive draw connector
@@ -1342,6 +1343,9 @@ objFuncs = {
 										-- of the square in pixels, default 4); a default is set
 			rubberBandAttr = {color=, style=, width=, join=, cap=}	-- the look of cnvobj.rubberBand = {x1,y1,x2,y2} (a
 										-- rectangle the application shows, e.g. while selecting), on screen only
+			handleMarker = {color=, size=}	-- the look of the resize handles of the objects in cnvobj.handles (an
+										-- array the application sets, e.g. to the selected shape): filled squares,
+										-- size half the side in pixels (default 4); on screen only
 			backgroundColor = {R,G,B},	-- Array containing the background color R,G,B, default is {255,255,255}
 			gridColor = {R,G,B},		-- (OPTIONAL) the color of the grid lines, default the inverse of the background
 			visualProp = <array>,		-- Array containing list of attribute tables that will set the drawing settings for each of the following items:
@@ -1376,6 +1380,7 @@ objFuncs = {
 				cap = C.CAPFLAT,
 				size = 4,
 			}
+		cnvobj.viewOptions.handleMarker = cnvobj.viewOptions.handleMarker or {color = {0, 120, 255}, size = 4}
 		cnvobj.viewOptions.backgroundColor = cnvobj.viewOptions.backgroundColor or {255,255,255}
 		cnvobj.viewOptions.junction = cnvobj.viewOptions.junction or {
 				dx = 3,
@@ -1539,6 +1544,9 @@ objFuncs = {
 	drawObj = objects.drawObj,				-- Draw object
 	dragObj = objects.dragObj,				-- drag object(s)/group(s)
 	moveObj = objects.moveObj,				-- move object(s)
+	resizeObj = objects.resizeObj,			-- resize an object by one of its handles (interactive or not)
+	getHandles = objects.getHandles,		-- the resize handles of an object
+	getHandleFromXY = objects.getHandleFromXY,	-- the handle (of the objects in cnvobj.handles) at x,y
 	removeObj = objects.removeObj,
 	groupObjects = objects.groupObjects,	-- group objects (and groups: they nest)
 	ungroupObjects = objects.ungroupObjects,	-- remove the top level of a group

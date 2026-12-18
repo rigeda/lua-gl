@@ -8,6 +8,7 @@ local tostring = tostring
 -- Math Library
 local min = math.min
 local floor = math.floor
+local abs = math.abs
 
 local GUIFW = require("lua-gl.guifw")
 local events = require("lua-gl.events")
@@ -676,6 +677,165 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 	end	
 	hid = events.pushHandlers(cnvobj,buttonH,motionH,"moveObj",op.finish)
 	op.motion = motionH
+	return opptr
+end
+
+-- RESIZING
+-- The handles of a shape are the points that resizing drags. Each is {xi,yi}: the handle is at (obj.x[xi],obj.y[yi]),
+-- and dragging it changes those coordinates; an index false is the middle of the two first coordinates in that
+-- direction, which the handle does not change (the handles in the middle of the sides of a box). A shape module may
+-- give its own in OBJ.<shape>.handles; the boxes (rectangles, ellipses, arcs, images) have 8 and lines their 2 ends.
+-- Texts have none. An arc's 3rd and 4th points (its start and end) keep their place in the box.
+local BOX = {{1,1},{2,1},{2,2},{1,2},{false,1},{2,false},{false,2},{1,false}}
+local HANDLES = {
+	RECT = BOX, FILLEDRECT = BOX, BLOCKINGRECT = BOX, IMAGE = BOX,
+	ELLIPSE = BOX, FILLEDELLIPSE = BOX, ARC = BOX, FILLEDARC = BOX,
+	LINE = {{1,1},{2,2}},
+}
+
+local function handleSpec(obj)
+	return M[obj.shape] and M[obj.shape].handles or HANDLES[obj.shape]
+end
+
+-- The handles of the object: an array of {x=,y=} (database coordinates), empty if it cannot be resized
+getHandles = function(cnvobj,obj)
+	if not cnvobj or type(cnvobj) ~= "table" then
+		return nil,"Not a valid lua-gl object"
+	end
+	local spec = type(obj) == "table" and obj.x and handleSpec(obj)
+	local hs = {}
+	if not spec then return hs end
+	local ox,oy = obj.x,obj.y
+	for i = 1,#spec do
+		local xi,yi = spec[i][1],spec[i][2]
+		hs[i] = {
+			x = xi and ox[xi] or floor((ox[1]+ox[2])/2),
+			y = yi and oy[yi] or floor((oy[1]+oy[2])/2)
+		}
+	end
+	return hs
+end
+
+-- The handle at x,y (database coordinates) of the objects whose handles are shown (cnvobj.handles): obj,index, else
+-- nil. A handle is hit within the size of its marker on the screen (viewOptions.handleMarker.size, in pixels)
+getHandleFromXY = function(cnvobj,x,y)
+	if not cnvobj or type(cnvobj) ~= "table" then
+		return nil,"Not a valid lua-gl object"
+	end
+	local objs = cnvobj.handles
+	if not objs or #objs == 0 then return end
+	local vp = cnvobj.viewPort
+	local zoom = vp and cnvobj.width and cnvobj.width > 0 and (vp.xmax-vp.xmin+1)/cnvobj.width or 1
+	local hm = cnvobj.viewOptions.handleMarker
+	local d = ((hm and hm.size or 4)+2)*zoom
+	for i = #objs,1,-1 do
+		local hs = getHandles(cnvobj,objs[i])
+		for j = 1,#hs do
+			if abs(hs[j].x-x) <= d and abs(hs[j].y-y) <= d then
+				return objs[i],j
+			end
+		end
+	end
+end
+
+-- The coordinates of obj with its handle h (a spec entry) at x,y: new x and y arrays
+local function resized(obj,h,x,y)
+	local ox,oy = obj.x,obj.y
+	local nx,ny = {},{}
+	for i = 1,#ox do
+		nx[i],ny[i] = ox[i],oy[i]
+	end
+	if h[1] then nx[h[1]] = x end
+	if h[2] then ny[h[2]] = y end
+	if (obj.shape == "ARC" or obj.shape == "FILLEDARC") and #ox >= 4 then
+		-- the start and end points keep their place in the box
+		for k = 3,4 do
+			if ox[2] ~= ox[1] then
+				nx[k] = floor(nx[1]+(ox[k]-ox[1])*(nx[2]-nx[1])/(ox[2]-ox[1])+0.5)
+			end
+			if oy[2] ~= oy[1] then
+				ny[k] = floor(ny[1]+(oy[k]-oy[1])*(ny[2]-ny[1])/(oy[2]-oy[1])+0.5)
+			end
+		end
+	end
+	return nx,ny
+end
+
+-- Put the coordinates in the object (the routing matrix follows a blocking rectangle)
+local function setCoords(cnvobj,obj,nx,ny)
+	for i = 1,#nx do
+		obj.x[i],obj.y[i] = nx[i],ny[i]
+	end
+	if obj.shape == "BLOCKINGRECT" then
+		cnvobj.rM:removeBlockingRectangle(obj)
+		cnvobj.rM:addBlockingRectangle(obj,obj.x[1],obj.y[1],obj.x[2],obj.y[2])
+	end
+end
+
+-- Function to resize an object by moving one of its handles (getHandles gives them; handle is the index) to x,y
+-- (snapped to the grid). A shape that would have no size is refused. The object's ports stay where they are.
+-- If x is not a number the resizing is interactive: the handle follows the mouse until a click (returns the index of
+-- the operation in cnvobj.op; its finish ends it). One undo step either way
+resizeObj = function(cnvobj,obj,handle,x,y)
+	if not cnvobj or type(cnvobj) ~= "table" then
+		return nil,"Not a valid lua-gl object"
+	end
+	if type(obj) ~= "table" or not tu.inArray(cnvobj.drawn.obj,obj) then
+		return nil,"Not an object of the drawing"
+	end
+	local spec = handleSpec(obj)
+	local h = spec and spec[handle]
+	if not h then
+		return nil,"The object has no handle "..tostring(handle)
+	end
+	local validate = M[obj.shape].validateCoords
+	if type(x) == "number" then
+		if type(y) ~= "number" then
+			return nil,"Coordinates not given"
+		end
+		x,y = cnvobj:snap(x,y)
+		local nx,ny = resized(obj,h,x,y)
+		if validate then
+			local ok,msg = validate(cnvobj,nx,ny)
+			if not ok then return nil,msg end
+		end
+		local key = utility.undopre(cnvobj)
+		setCoords(cnvobj,obj,nx,ny)
+		utility.undopost(cnvobj,key)
+		return true
+	end
+	-- Interactive
+	local key = utility.undopre(cnvobj)
+	local hid
+	local opptr = #cnvobj.op + 1
+	local op = {}
+	local function resizeEnd()
+		events.popHandlers(cnvobj,hid)
+		cnvobj.op[opptr] = nil
+		utility.undopost(cnvobj,key)
+	end
+	local function buttonH(button,pressed)
+		if button == C.BUTTON1 and pressed == 1 then
+			resizeEnd()
+		end
+	end
+	local function motionH(mx,my)
+		if op.mode ~= "RESIZEOBJ" then return end
+		mx,my = cnvobj:snap(mx,my)
+		local nx,ny = resized(obj,h,mx,my)
+		-- the shape keeps its last size while the mouse would make it of no size
+		if not validate or validate(cnvobj,nx,ny) then
+			setCoords(cnvobj,obj,nx,ny)
+			cnvobj:refresh()
+		end
+	end
+	cnvobj.op[opptr] = op
+	op.mode = "RESIZEOBJ"
+	op.finish = resizeEnd
+	op.obj = obj
+	op.handle = handle
+	op.motion = motionH
+	hid = events.pushHandlers(cnvobj,buttonH,motionH,"resizeObj",op.finish)
 	return opptr
 end
 

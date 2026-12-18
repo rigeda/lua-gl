@@ -21,6 +21,7 @@ local abs = math.abs
 local huge = math.huge
 local setmetatable = setmetatable
 local pairs = pairs
+local require = require
 
 local M = {}
 package.loaded[...] = M
@@ -284,6 +285,17 @@ local function getPortAttr(attr)
 	return f
 end
 
+-- The attribute function of the resize handles (viewOptions.handleMarker), cached per attribute table
+local handleAttr = setmetatable({},{__mode="k"})
+local function getHandleAttr(attr)
+	local f = handleAttr[attr]
+	if not f then
+		f = GUIFW.getFilledObjAttrFunc({color = attr.color,bopa = C.OPAQUE,style = C.SOLID})
+		handleAttr[attr] = f
+	end
+	return f
+end
+
 -- Function to render the drawing on the drawing context ctx (from the backend)
 -- vp is the viewport to render (default is cnvobj.viewPort)
 -- showGrid if a boolean overrides cnvobj.viewOptions.gridVisibility. false is a print: then the port markers
@@ -404,6 +416,23 @@ function render(cnvobj,ctx,vp,showGrid)
 		for j = 1,#ports do
 			local p = ports[j]
 			rect(cnvobj,ctx,{p.x-d,p.x+d},{p.y-d,p.y+d},p,zoom,xm,ym)
+		end
+	end
+	-- The resize handles of the objects in cnvobj.handles (the application shows them, e.g. on the selection): small
+	-- filled squares of the same size on the screen at any zoom (viewOptions.handleMarker), on screen only
+	local hm = vOptions.handleMarker
+	local hobjs = cnvobj.handles
+	if hobjs and #hobjs > 0 and showGrid ~= false and hm then
+		getHandleAttr(hm)(ctx,1)
+		local d = (hm.size or 4)*zoom
+		local box = shapes.FILLEDRECT.draw
+		local objects = require("lua-gl.objects")
+		for j = 1,#hobjs do
+			local hs = objects.getHandles(cnvobj,hobjs[j]) or {}
+			for k = 1,#hs do
+				local h = hs[k]
+				box(cnvobj,ctx,{h.x-d,h.x+d},{h.y-d,h.y+d},h,zoom,xm,ym)
+			end
 		end
 	end
 	-- The rubber band of the application (a selection rectangle being drawn): cnvobj.rubberBand = {x1,y1,x2,y2} in
