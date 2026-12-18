@@ -648,41 +648,130 @@ function getFilledObjAttrFunc(attr)
 	end
 end
 
--- IMAGE objects. The picture: cnvobj.options.imageSource(cnvobj,obj,w,h) (a wxBitmap of w x h pixels, made by the
--- application at the size it is drawn: sharp at any zoom), else obj.image (base64 data of any format wx reads)
--- decoded once and scaled to the size (both kept until the data or the size changes). Nothing is drawn for a
--- picture of more than 25 million pixels (zoomed far in): the rectangle is drawn instead
+-- IMAGE objects. The application can draw the picture itself: cnvobj.options.imageDraw(cnvobj,obj,dc,x,y,w,h,clip,
+-- exact) draws it at x,y, w x h pixels, on the wxDC dc, only inside clip = {x,y,w,h} (the part on the context) and
+-- returns true (vector drawing: sharp at any zoom, and it costs the same however big the picture is). exact is true
+-- for a print (render's showGrid false): no quick stand-in then (e.g. the last picture stretched while resizing). Else the picture:
+-- cnvobj.options.imageSource(cnvobj,obj,w,h) (a wxBitmap of w x h pixels, made by the
+-- application at the size it is drawn: sharp at any zoom), else obj.image (base64 data of any format wx reads,
+-- decoded once). Only the part on the drawing context is drawn, so zooming far in costs no more than the context's
+-- size: the application is asked for at most IMAGE_LIMIT (twice the context's larger side) pixels across, and past
+-- that the visible part of that picture is enlarged
+local IMAGE_LIMIT = 2
 local imageCache = setmetatable({},{__mode = "k"})	-- obj -> {data =, image = <wxImage>, w =, h =, bitmap =}
+local bitmapImages = setmetatable({},{__mode = "k"})	-- wxBitmap from imageSource -> its wxImage
+local partCache = setmetatable({},{__mode = "k"})	-- wxImage -> {key =, bitmap =}: the last part drawn of it
 function image(ctx,x1,y1,x2,y2,img)
 	local h = ctx.h-1
 	local x,y = x1 < x2 and x1 or x2,h-(y1 > y2 and y1 or y2)
 	local w,hh = abs(x2-x1)+1,abs(y2-y1)+1
-	if w < 2 or hh < 2 or w*hh > 25e6 then return false end
+	if w < 2 or hh < 2 then return false end
+	-- the visible part, in context pixels
+	local vx1,vy1 = x > 0 and x or 0,y > 0 and y or 0
+	local vx2,vy2 = x+w < ctx.w and x+w or ctx.w,y+hh < ctx.h and y+hh or ctx.h
+	if vx2 <= vx1 or vy2 <= vy1 then return true end
 	local obj,cnvobj = img.obj,img.cnvobj
-	local bmp
-	local source = cnvobj and cnvobj.options and cnvobj.options.imageSource
-	if source then
-		bmp = source(cnvobj,obj,w,hh)
+	local draw = cnvobj and cnvobj.options and cnvobj.options.imageDraw
+	if draw and draw(cnvobj,obj,ctx.dc,x,y,w,hh,{vx1,vy1,vx2-vx1,vy2-vy1},ctx.print and true or false) then
+		return true
 	end
-	if not bmp and type(obj.image) == "string" then
+	-- the size to ask for: the drawn size, at most the limit across (the same aspect: the same size at every zoom past it)
+	local limit = IMAGE_LIMIT*(ctx.w > ctx.h and ctx.w or ctx.h)
+	if limit < 1000 then limit = 1000 end
+	local rw,rh = w,hh
+	if w > limit or hh > limit then
+		if w >= hh then
+			rw,rh = limit,floor(limit*hh/w+0.5)
+		else
+			rw,rh = floor(limit*w/hh+0.5),limit
+		end
+		if rw < 2 then rw = 2 end
+		if rh < 2 then rh = 2 end
+	end
+	local source = cnvobj and cnvobj.options and cnvobj.options.imageSource
+	local bmp = source and source(cnvobj,obj,rw,rh)
+	local im	-- the picture as a wxImage when only a part of it is drawn
+	if bmp then
+		if rw == w and rh == hh then
+			-- drawn whole at its size (the DC clips what is off the context)
+			ctx.dc:DrawBitmap(bmp,x,y,true)
+			return true
+		end
+		im = bitmapImages[bmp]
+		if not im then
+			im = bmp:ConvertToImage()
+			bitmapImages[bmp] = im
+		end
+	elseif type(obj.image) == "string" then
 		local c = imageCache[obj]
 		if not c or c.data ~= obj.image then
 			local bytes = UTIL.base64Decode(obj.image)
-			local ok,im = pcall(function()
+			local ok,decoded = pcall(function()
 				return wx.wxImage(wx.wxMemoryInputStream(bytes,#bytes),wx.wxBITMAP_TYPE_ANY)
 			end)
-			c = {data = obj.image,image = ok and im:IsOk() and im or nil}
+			c = {data = obj.image,image = ok and decoded:IsOk() and decoded or nil}
 			imageCache[obj] = c
 		end
-		if c.image then
+		if not c.image then return false end
+		if vx1 == x and vy1 == y and vx2 == x+w and vy2 == y+hh then
+			-- all of it visible: scaled once to the size and kept
 			if c.w ~= w or c.h ~= hh then
 				c.bitmap = wx.wxBitmap(c.image:Scale(w,hh,wx.wxIMAGE_QUALITY_HIGH))
 				c.w,c.h = w,hh
 			end
-			bmp = c.bitmap
+			ctx.dc:DrawBitmap(c.bitmap,x,y,true)
+			return true
 		end
+		im = c.image
+	else
+		return false
 	end
-	if not bmp then return false end
-	ctx.dc:DrawBitmap(bmp,x,y,true)
+	-- the visible part of the picture, enlarged to the visible size
+	local iw,ih = im:GetWidth(),im:GetHeight()
+	-- (a pixel more on each side: the smoothing at the edges of the part falls outside the view)
+	local sx1,sy1 = floor((vx1-x)*iw/w)-1,floor((vy1-y)*ih/hh)-1
+	local sx2,sy2 = floor((vx2-x)*iw/w+0.999)+1,floor((vy2-y)*ih/hh+0.999)+1
+	if sx1 < 0 then sx1 = 0 end
+	if sy1 < 0 then sy1 = 0 end
+	if sx2 > iw then sx2 = iw end
+	if sy2 > ih then sy2 = ih end
+	if sx2 <= sx1 then sx2 = sx1+1 end
+	if sy2 <= sy1 then sy2 = sy1+1 end
+	local sw,sh = sx2-sx1,sy2-sy1
+	-- where the part falls on the context (it covers whole source pixels: it may reach past the visible part)
+	local px,py = x+floor(sx1*w/iw),y+floor(sy1*hh/ih)
+	local pw,ph = x+floor(sx2*w/iw)-px,y+floor(sy2*hh/ih)-py
+	if pw*ph > 4*ctx.w*ctx.h then
+		-- each source pixel bigger than about a third of the context: its few pixels as filled squares
+		local dc = ctx.dc
+		dc:SetPen(wx.wxTRANSPARENT_PEN)
+		for j = sy1,sy2-1 do
+			local ry1,ry2 = y+floor(j*hh/ih),y+floor((j+1)*hh/ih)
+			for i = sx1,sx2-1 do
+				local rx1,rx2 = x+floor(i*w/iw),x+floor((i+1)*w/iw)
+				-- only the part on the context (the coordinates stay small)
+				local cx1,cy1 = rx1 > vx1 and rx1 or vx1,ry1 > vy1 and ry1 or vy1
+				local cx2,cy2 = rx2 < vx2 and rx2 or vx2,ry2 < vy2 and ry2 or vy2
+				if cx2 > cx1 and cy2 > cy1 and not (im:HasAlpha() and im:GetAlpha(i,j) < 128) then
+					dc:SetBrush(wx.wxBrush(wx.wxColour(im:GetRed(i,j),im:GetGreen(i,j),im:GetBlue(i,j)),
+						wx.wxBRUSHSTYLE_SOLID))
+					dc:DrawRectangle(cx1,cy1,cx2-cx1,cy2-cy1)
+				end
+			end
+		end
+		return true
+	end
+	if pw < 1 then pw = 1 end
+	if ph < 1 then ph = 1 end
+	-- enlarged more than 4 times: its pixels as squares (as picture editors show them), else smoothed
+	-- (the last part is kept: redrawing the same view, e.g. another window over it, costs no scaling)
+	local q = w/iw > 4 and wx.wxIMAGE_QUALITY_NORMAL or wx.wxIMAGE_QUALITY_BILINEAR or wx.wxIMAGE_QUALITY_NORMAL
+	local key = sx1..","..sy1..","..sw..","..sh..","..pw..","..ph..","..q
+	local last = partCache[im]
+	if not last or last.key ~= key then
+		last = {key = key,bitmap = wx.wxBitmap(im:GetSubImage(wx.wxRect(sx1,sy1,sw,sh)):Scale(pw,ph,q))}
+		partCache[im] = last
+	end
+	ctx.dc:DrawBitmap(last.bitmap,px,py,true)
 	return true
 end

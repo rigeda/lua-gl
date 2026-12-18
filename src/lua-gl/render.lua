@@ -309,6 +309,7 @@ function render(cnvobj,ctx,vp,showGrid)
 	local bColor = vOptions.backgroundColor
 
 	GUIFW.beginDraw(ctx,bColor)
+	ctx.print = showGrid == false	-- (the backends' image tells the application: a print is drawn exactly)
 
 	local width,height = GUIFW.getContextSize(ctx)
 
