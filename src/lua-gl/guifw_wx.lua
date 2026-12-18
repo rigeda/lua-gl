@@ -13,6 +13,7 @@
 require("wx")
 
 local C = require("lua-gl.constants")
+local UTIL = require("lua-gl.utility")
 local band = require("bit").band
 
 local wx = wx
@@ -24,6 +25,7 @@ local cos = math.cos
 local sin = math.sin
 local rad = math.rad
 local pcall = pcall
+local setmetatable = setmetatable
 local error = error
 
 local M = {}
@@ -644,4 +646,43 @@ function getFilledObjAttrFunc(attr)
 		ctx.fillPen = fillPen
 		ctx.fillOpaque = fillOpaque
 	end
+end
+
+-- IMAGE objects. The picture: cnvobj.options.imageSource(cnvobj,obj,w,h) (a wxBitmap of w x h pixels, made by the
+-- application at the size it is drawn: sharp at any zoom), else obj.image (base64 data of any format wx reads)
+-- decoded once and scaled to the size (both kept until the data or the size changes). Nothing is drawn for a
+-- picture of more than 25 million pixels (zoomed far in): the rectangle is drawn instead
+local imageCache = setmetatable({},{__mode = "k"})	-- obj -> {data =, image = <wxImage>, w =, h =, bitmap =}
+function image(ctx,x1,y1,x2,y2,img)
+	local h = ctx.h-1
+	local x,y = x1 < x2 and x1 or x2,h-(y1 > y2 and y1 or y2)
+	local w,hh = abs(x2-x1)+1,abs(y2-y1)+1
+	if w < 2 or hh < 2 or w*hh > 25e6 then return false end
+	local obj,cnvobj = img.obj,img.cnvobj
+	local bmp
+	local source = cnvobj and cnvobj.options and cnvobj.options.imageSource
+	if source then
+		bmp = source(cnvobj,obj,w,hh)
+	end
+	if not bmp and type(obj.image) == "string" then
+		local c = imageCache[obj]
+		if not c or c.data ~= obj.image then
+			local bytes = UTIL.base64Decode(obj.image)
+			local ok,im = pcall(function()
+				return wx.wxImage(wx.wxMemoryInputStream(bytes,#bytes),wx.wxBITMAP_TYPE_ANY)
+			end)
+			c = {data = obj.image,image = ok and im:IsOk() and im or nil}
+			imageCache[obj] = c
+		end
+		if c.image then
+			if c.w ~= w or c.h ~= hh then
+				c.bitmap = wx.wxBitmap(c.image:Scale(w,hh,wx.wxIMAGE_QUALITY_HIGH))
+				c.w,c.h = w,hh
+			end
+			bmp = c.bitmap
+		end
+	end
+	if not bmp then return false end
+	ctx.dc:DrawBitmap(bmp,x,y,true)
+	return true
 end

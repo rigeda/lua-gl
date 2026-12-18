@@ -680,7 +680,8 @@ moveObj = function(cnvobj,objList,offx,offy,nogroup)
 end
 
 -- Function to draw a shape on the canvas
--- shape is the shape that is being drawn
+-- shape is the shape that is being drawn: a shape module registered it (LINE, RECT, FILLEDRECT, BLOCKINGRECT, ELLIPSE,
+-- FILLEDELLIPSE, ARC, FILLEDARC, TEXT, IMAGE: a rectangle with a picture, see rectangle.lua)
 -- coords is the table containing the coordinates of the shape the number of coordinates have to be pts
 -- if coords is not a table then this will be an interactive drawing
 -- data is an optional parameter which is set to obj.data. This is object handler specific and should be provided as such. The object handler will validate it.

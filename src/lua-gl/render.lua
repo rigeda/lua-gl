@@ -128,6 +128,13 @@ function sector(ctx,x1,y1,x2,y2,a1,a2)
 	GUIFW.sector(ctx,xc,yc,w,h,a1 or 0,a2 or 360)
 end
 
+-- An image filling the rectangle with opposite corners x1,y1 and x2,y2 (an IMAGE object: img = {obj =, cnvobj =}).
+-- Returns true when the backend drew a picture (else the shape draws the rectangle)
+function image(ctx,x1,y1,x2,y2,img)
+	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom
+	return GUIFW.image(ctx,floor((x1-xm)/zoom),floor((y1-ym)/zoom),floor((x2-xm)/zoom),floor((y2-ym)/zoom),img)
+end
+
 -- Text at x,y. The text attributes (font, alignment, orientation) are set by the visual attribute function
 function text(ctx,x,y,str)
 	local xm,ym,zoom = ctx.xm,ctx.ym,ctx.zoom

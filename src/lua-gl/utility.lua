@@ -6,6 +6,7 @@ local pairs = pairs
 local tostring = tostring
 local tonumber = tonumber
 local floor = math.floor
+local string = string
 local require = require
 
 local tu = require("tableUtils")
@@ -852,4 +853,41 @@ function checkRM(cnvobj,dump)
 		return nil,dumpStr or vs.." vertical segments found but routing matrix has "..rvs
 	end
 	return true,dumpStr
+end
+
+-- BASE64 (the image data of IMAGE objects is kept base64 encoded, so that a saved drawing stays text)
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64DEC = {}
+for i = 1,64 do B64DEC[B64:byte(i)] = i - 1 end
+
+-- Function to encode a string (any bytes) as base64
+function base64Encode(s)
+	local out = {}
+	for i = 1,#s,3 do
+		local a,b,c = s:byte(i,i + 2)
+		local n = a*65536 + (b or 0)*256 + (c or 0)
+		local c1,c2,c3,c4 = floor(n/262144),floor(n/4096)%64,floor(n/64)%64,n%64
+		out[#out + 1] = B64:sub(c1 + 1,c1 + 1)..B64:sub(c2 + 1,c2 + 1)..
+			(b and B64:sub(c3 + 1,c3 + 1) or "=")..(c and B64:sub(c4 + 1,c4 + 1) or "=")
+	end
+	return table.concat(out)
+end
+
+-- Function to decode base64 text (characters that are not base64, such as line ends, are skipped)
+function base64Decode(s)
+	local out,n,bits = {},0,0
+	for i = 1,#s do
+		local v = B64DEC[s:byte(i)]
+		if v then
+			n = n*64 + v
+			bits = bits + 6
+			if bits >= 8 then
+				bits = bits - 8
+				local byte = floor(n/2^bits)
+				out[#out + 1] = string.char(byte)
+				n = n - byte*2^bits
+			end
+		end
+	end
+	return table.concat(out)
 end

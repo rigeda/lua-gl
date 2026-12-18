@@ -449,6 +449,11 @@ function toSVG(ctx)
 				a = fillAttr(o.fill,ctx.bg,defs,ids)
 			end
 			out[#out+1] = '<rect x="'..num(x)..'" y="'..num(y)..'" width="'..num(w)..'" height="'..num(h)..'" '..a..'/>'
+		elseif o.op == "image" then
+			local x1,y1,x2,y2 = o[1],o[2],o[3],o[4]
+			local x,y = x1 < x2 and x1 or x2,H-(y1 > y2 and y1 or y2)
+			out[#out+1] = '<image x="'..num(x)..'" y="'..num(y)..'" width="'..num(abs(x2-x1)+1)..'" height="'..
+				num(abs(y2-y1)+1)..'" preserveAspectRatio="none" href="data:image/png;base64,'..o.data..'"/>'
 		elseif o.op == "arc" or o.op == "sector" then
 			local cx,cy,rx,ry = o[1],H-o[2],o[3]/2,o[4]/2
 			local a1,a2 = o[5],o[6]
@@ -488,4 +493,13 @@ function toSVG(ctx)
 		'<svg xmlns="http://www.w3.org/2000/svg" width="'..num(mmw)..'mm" height="'..num(mmh)..'mm" viewBox="0 0 '..ctx.w..' '..ctx.h..'">\n'..
 		(#defs > 0 and ('<defs>\n'..table.concat(defs,"\n")..'\n</defs>\n') or "")..
 		table.concat(out,"\n")..'\n</svg>\n'
+end
+
+-- IMAGE objects: recorded with their data (the SVG has them as <image>). An image source (imageSource) is not called:
+-- it gives backend pictures. false when the object has no data
+function image(ctx,x1,y1,x2,y2,img)
+	local data = img and img.obj and img.obj.image
+	if not data then return false end
+	record(ctx,{op = "image",data = data,x1,y1,x2,y2})
+	return true
 end

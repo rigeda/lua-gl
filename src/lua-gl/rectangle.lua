@@ -1,4 +1,8 @@
--- Module to add rectangle functionality in lua-gl
+-- Module to add rectangle functionality in lua-gl. Also the IMAGE shape: a rectangle (two opposite corners) filled with
+-- a picture, selected by a click inside it (like FILLEDRECT). obj.image holds the picture's data base64 encoded
+-- (utility.base64Encode: PNG, JPEG ... what the backend reads), so that a drawing saved with it stays text; an
+-- application can also give the picture at the size it is drawn (cnvobj.options.imageSource, see the backend's image).
+-- Without a picture its rectangle is drawn
 
 local coorc = require("lua-gl.CoordinateCalc")
 local GUIFW = require("lua-gl.guifw")
@@ -43,6 +47,13 @@ local function drawfilled(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	return true
 end
 
+local function drawimage(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	if degenerate(x,y) or not RENDER.image(ctx,x[1],y[1],x[2],y[2],{obj = obj,cnvobj = cnvobj}) then
+		return drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
+	end
+	return true
+end
+
 local function drawblockingrectangle(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	if(cnvobj.viewOptions.showBlockingRect==true) then
 		return drawhollow(cnvobj,ctx,x,y,obj,zoom,xm,ym)
@@ -52,7 +63,7 @@ end
 
 -- Function to check whether rectangle object is near the coordinate x,y within the given resolution res
 local function checkXY(cnvobj,obj, x, y, res)
-	if obj.shape ~= "RECT" and obj.shape ~= "BLOCKINGRECT" and obj.shape ~= "FILLEDRECT" then
+	if obj.shape ~= "RECT" and obj.shape ~= "BLOCKINGRECT" and obj.shape ~= "FILLEDRECT" and obj.shape ~= "IMAGE" then
 		return nil
 	end
 	
@@ -78,7 +89,7 @@ end
 -- Function to check whether the rectangle object lies inside or overlaps with a given rectangle coordinates
 -- if full is true then returns true only if the given rectangle completely covers the object rectangle
 local function checkRectOverlap(cnvobj,obj,xr1,yr1,xr2,yr2,full)
-	if obj.shape ~= "RECT" and obj.shape ~= "BLOCKINGRECT" and obj.shape ~= "FILLEDRECT" then
+	if obj.shape ~= "RECT" and obj.shape ~= "BLOCKINGRECT" and obj.shape ~= "FILLEDRECT" and obj.shape ~= "IMAGE" then
 		return nil
 	end
 	-- Get the 4 coordinates of the rectangle object
@@ -122,7 +133,7 @@ local function checkRectOverlap(cnvobj,obj,xr1,yr1,xr2,yr2,full)
 		end
 	end
 	if ci == 4 then
-		return obj.shape == "FILLEDRECT"
+		return obj.shape == "FILLEDRECT" or obj.shape == "IMAGE"
 	end
 	if ci > 0 then
 		return true
@@ -185,6 +196,20 @@ function init(cnvobj)
 		visualAttr = GUIFW.getFilledObjAttrFunc(cnvobj.viewOptions.visualProp[3]),	-- filled object
 		vAttr = 3,
 		attr = cnvobj.viewOptions.visualProp[3]
+	}
+	RENDER.shapes.IMAGE = {
+		draw = drawimage,
+		visualAttr = GUIFW.getNonFilledObjAttrFunc(cnvobj.viewOptions.visualProp[1]),	-- the rectangle without a picture
+		vAttr = 1,
+		attr = cnvobj.viewOptions.visualProp[1]
+	}
+	OBJ.IMAGE = {
+		checkXY = checkXY,
+		checkRectOverlap = checkRectOverlap,
+		validateCoords = validateCoords,
+		initObj = initObj,
+		endDraw = endDraw,
+		pts = 2
 	}
 	OBJ.RECT = {
 		checkXY = checkXY,

@@ -22,6 +22,10 @@ Drawing context (ctx)
 	arc(ctx,xc,yc,w,h,a1,a2)					Elliptic arc, center, width, height, angles in degrees counter clockwise from the x axis
 	sector(ctx,xc,yc,w,h,a1,a2)					Filled elliptic sector
 	text(ctx,x,y,str)
+	image(ctx,x1,y1,x2,y2,img) -> boolean		The picture of an IMAGE object filling the rectangle (opposite corners);
+												img = {obj = <the object>, cnvobj = <the canvas>}. The picture is
+												cnvobj.options.imageSource(cnvobj,obj,w,h) if that gives one, else obj.image
+												(base64 data). false when nothing was drawn (the rectangle is drawn instead)
 	printDrawing(cnvobj,name,drawFunc) -> boolean	Get a printer page context from the user and call drawFunc(ctx) to draw on it
 
 Visual attributes (see the functions for the attribute tables, all values are lua-gl.constants)
@@ -431,4 +435,9 @@ function getFilledObjAttrFunc(attr)
 	else
 		return foaSOHO
 	end
+end
+
+-- IMAGE objects: not drawn with IUP (their rectangle is drawn)
+function image()
+	return false
 end
