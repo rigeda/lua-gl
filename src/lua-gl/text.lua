@@ -30,25 +30,47 @@ local function textBounds(cnvobj,obj)
 	return GUIFW.textBounds(cnvobj,shape.visualAttr,obj.x[1],obj.y[1],obj.data.text)
 end
 
--- Function to check whether text object is selectable by x,y within the given resolution res (ignored for text case)
+-- Whether a text box has an area: an empty text (or one the backend measures as nothing: wx gives 0 x 0 for "") has
+-- none, and the area test of pointInRect would find every point in it
+local function hasArea(rect)
+	local w = (rect[3]-rect[1])^2 + (rect[4]-rect[2])^2
+	local h = (rect[7]-rect[1])^2 + (rect[8]-rect[2])^2
+	return w > 0 and h > 0
+end
+
+-- Function to check whether text object is selectable by x,y within the given resolution res (ignored for text case).
+-- An empty text cannot be clicked (it shows nothing)
 local function checkXY(cnvobj,obj, x, y,res)
 	if obj.shape ~= "TEXT" then
 		return nil
 	end
+	if not obj.data or obj.data.text == nil or obj.data.text == "" then
+		return false
+	end
 	local rect = textBounds(cnvobj,obj)
+	if not hasArea(rect) then
+		return false
+	end
 	
 	return coorc.pointInRect(rect[1],rect[2],rect[3],rect[4],rect[5],rect[6],rect[7],rect[8],x,y)
 end
 
 -- Function to check whether the text object lies inside or overlaps with a given rectangle coordinates
--- if full is true then returns true only if the given rectangle completely covers the object text
+-- if full is true then returns true only if the given rectangle completely covers the object text. An empty text is in
+-- no rectangle (it shows nothing)
 local function checkRectOverlap(cnvobj,obj,xr1,yr1,xr2,yr2,full)
 	if obj.shape ~= "TEXT" then
 		return nil
 	end
+	if not obj.data or obj.data.text == nil or obj.data.text == "" then
+		return false
+	end
 	
 	-- Get the 4 coordinates of the text object bounding rectangle
 	local rect = textBounds(cnvobj,obj)
+	if not hasArea(rect) then
+		return false
+	end
 	
 	local x,y = {rect[1],rect[3],rect[5],rect[7]},{rect[2],rect[4],rect[6],rect[8]}
 	
