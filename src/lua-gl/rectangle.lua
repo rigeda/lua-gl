@@ -73,6 +73,10 @@ local function checkXY(cnvobj,obj, x, y, res)
 	local x2, y2, x4, y4 = x1, y3, x3, y1
 
 	if obj.shape == "RECT" or obj.shape == "BLOCKINGRECT" or degenerate(obj.x,obj.y) then
+		if x < min(x1,x3) - res or x > max(x1,x3) + res
+			or y < min(y1,y3) - res or y > max(y1,y3) + res then
+			return nil
+		end
 		local i1 = coorc.pointNearSegment(x1,y1,x2,y2,x,y,res)
 		local i2 = coorc.pointNearSegment(x2,y2,x3,y3,x,y,res)
 		local i3 = coorc.pointNearSegment(x3,y3,x4,y4,x,y,res)

@@ -49,6 +49,9 @@ end
 
 -- Checks whether the point x,y lies inside the rectangle bounded by the midpoints of 2 opposite side at x1,y1 and x2,y2 with the fuzzy resolution of res which controls the rectangle height
 function pointNearSegment(x1, y1, x2, y2, x, y, res)
+    if res == 0 then
+        return pointOnSegment(x1, y1, x2, y2, x, y)
+    end
     local rect = {}
     local dx = x1- x2
     local dy = y1 - y2
