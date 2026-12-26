@@ -201,11 +201,28 @@ local function drawGrid(ctx,cnvobj,bColor,xmin,xmax,ymin,ymax,zoom)
 	end
 end
 
--- Filled attribute functions to draw the junctions in the color of the connector, cached per connector attribute table
--- Highlighted drawing: cnvobj.highlights maps an item (object, connector or segment) to a color. The item is drawn
--- with its attributes and that color. It is only display: it is not saved and not recorded for undo.
+-- Styles and highlights change only the display. Copy the attributes so neither the defaults nor the saved
+-- attributes change, and keep the base shape's kind of drawing function.
+local displayNum = 100000
+local function displayShape(base,overrides)
+	local a = {}
+	for k,v in pairs(base.attr) do
+		a[k] = v
+	end
+	for k,v in pairs(overrides) do
+		a[k] = v
+	end
+	-- A shared style may contain text fields even on a line. Keep the original choice for a later highlight.
+	local getAttrFunc = base.getAttrFunc
+		or (base.attr.typeface and GUIFW.getTextAttrFunc)
+		or (base.attr.bopa and GUIFW.getFilledObjAttrFunc)
+		or GUIFW.getNonFilledObjAttrFunc
+	displayNum = displayNum + 1
+	return {vAttr = displayNum,visualAttr = getAttrFunc(a),attr = a,getAttrFunc = getAttrFunc}
+end
+
+-- A highlight overrides the color of the styled shape.
 local highlightShapes = setmetatable({},{__mode="k"})	-- shape structure -> {[color key] = highlighted shape structure}
-local highlightNum = 100000		-- vAttr numbers of the highlighted shape structures
 local function highlighted(shape,color)
 	local byColor = highlightShapes[shape]
 	if not byColor then
@@ -215,50 +232,49 @@ local function highlighted(shape,color)
 	local key = color[1]..","..color[2]..","..color[3]
 	local hs = byColor[key]
 	if not hs then
-		local a = {}
-		for k,v in pairs(shape.attr) do
-			a[k] = v
-		end
-		a.color = color
-		local f
-		if a.typeface then
-			f = GUIFW.getTextAttrFunc(a)
-		elseif a.bopa then
-			f = GUIFW.getFilledObjAttrFunc(a)
-		else
-			f = GUIFW.getNonFilledObjAttrFunc(a)
-		end
-		highlightNum = highlightNum + 1
-		hs = {vAttr = highlightNum,visualAttr = f,attr = a}
+		hs = displayShape(shape,{color = color})
 		byColor[key] = hs
 	end
 	return hs
 end
 
--- Display styles: cnvobj.styles maps a connector or a segment to attributes (color, width, style, ...; the ones
--- missing come from the connector default). Like highlights they are only display: not saved, not recorded for undo.
--- A segment is drawn with its own attributes, else its connector's, else its style, else its connector's style,
--- else the default.
-local styleShapes = setmetatable({},{__mode="k"})	-- style table -> {base = <default shape>, shape = <shape structure>}
-local styleNum = 200000		-- vAttr numbers of the style shape structures
+-- One style table can be shared by different shapes, each with its own attributes.
+local styleShapes = setmetatable({},{__mode="k"})
+function setStyle(cnvobj,item,attr)
+	cnvobj.styles = cnvobj.styles or setmetatable({},{__mode="k"})
+	cnvobj.styles[item] = attr
+	if attr then
+		styleShapes[attr] = nil	-- the caller may have edited and reapplied the same table
+	end
+end
+
 local function styled(st,base)
-	local e = styleShapes[st]
-	if e and e.base == base then
-		return e.shape
+	local byBase = styleShapes[st]
+	if not byBase then
+		byBase = setmetatable({},{__mode="k"})
+		styleShapes[st] = byBase
 	end
-	local a = {}
-	for k,v in pairs(base.attr) do
-		a[k] = v
+	local shape = byBase[base]
+	if not shape then
+		shape = displayShape(base,st)
+		byBase[base] = shape
 	end
-	for k,v in pairs(st) do
-		a[k] = v
-	end
-	styleNum = styleNum + 1
-	local shape = {vAttr = styleNum,visualAttr = GUIFW.getNonFilledObjAttrFunc(a),attr = a}
-	styleShapes[st] = {base = base,shape = shape}
 	return shape
 end
 
+local function objectShape(cnvobj,item)
+	local base = cnvobj.attributes.visualAttr[item] or shapes[item.shape]
+	local st = cnvobj.styles and cnvobj.styles[item]
+	return st and styled(st,base) or base
+end
+
+-- Measure text with the same font, alignment and orientation used for drawing it.
+function textCorners(cnvobj,obj)
+	local shape = objectShape(cnvobj,obj)
+	return GUIFW.textBounds(cnvobj,shape.visualAttr,obj.x[1],obj.y[1],obj.data.text or "")
+end
+
+-- Filled attribute functions to draw junctions in the color of the connector.
 local junctionAttr = setmetatable({},{__mode="k"})
 
 local function getJunctionAttr(cshape)
@@ -341,9 +357,7 @@ function render(cnvobj,ctx,vp,showGrid)
 	for i = 1,#order do
 		item = order[i].item
 		if order[i].type == "object" then
-			-- This is an object
-			-- Run the visual attributes
-			shape = attr.visualAttr[item] or shapes[item.shape]	-- validity is not checked for the registered shape structure
+			shape = objectShape(cnvobj,item)
 			if hl[item] then
 				shape = highlighted(shape,hl[item])
 			end
@@ -471,8 +485,7 @@ function drawingExtent(cnvobj)
 			end
 			if item.shape == "TEXT" and item.data and item.data.text then
 				-- The text box around the anchor point
-				local shape = cnvobj.attributes.visualAttr[item] or shapes.TEXT
-				local b = GUIFW.textBounds(cnvobj,shape.visualAttr,x[1],y[1],item.data.text)
+				local b = textCorners(cnvobj,item)
 				for j = 1,8,2 do
 					extend(b[j],b[j+1])
 				end

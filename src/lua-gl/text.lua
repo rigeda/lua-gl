@@ -24,12 +24,6 @@ local function draw(cnvobj,ctx,x,y,obj,zoom,xm,ym)
 	return true
 end
 
--- Function to return the 4 corners of the text box in database coordinates as an array x1,y1,x2,y2,x3,y3,x4,y4
-local function textBounds(cnvobj,obj)
-	local shape = cnvobj.attributes.visualAttr[obj] or RENDER.shapes.TEXT	-- validity is not checked for the registered shape structure
-	return GUIFW.textBounds(cnvobj,shape.visualAttr,obj.x[1],obj.y[1],obj.data.text)
-end
-
 -- Whether a text box has an area: an empty text (or one the backend measures as nothing: wx gives 0 x 0 for "") has
 -- none, and the area test of pointInRect would find every point in it
 local function hasArea(rect)
@@ -47,7 +41,7 @@ local function checkXY(cnvobj,obj, x, y,res)
 	if not obj.data or obj.data.text == nil or obj.data.text == "" then
 		return false
 	end
-	local rect = textBounds(cnvobj,obj)
+	local rect = RENDER.textCorners(cnvobj,obj)
 	if not hasArea(rect) then
 		return false
 	end
@@ -67,7 +61,7 @@ local function checkRectOverlap(cnvobj,obj,xr1,yr1,xr2,yr2,full)
 	end
 	
 	-- Get the 4 coordinates of the text object bounding rectangle
-	local rect = textBounds(cnvobj,obj)
+	local rect = RENDER.textCorners(cnvobj,obj)
 	if not hasArea(rect) then
 		return false
 	end
