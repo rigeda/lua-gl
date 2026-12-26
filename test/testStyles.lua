@@ -1,4 +1,4 @@
--- Display styles of connectors and segments (setStyle), and junctions sized by the widest wire meeting at them.
+-- Display styles of objects, connectors and segments, and junctions sized by the widest wire meeting at them.
 -- Run from src: lua ../test/testStyles.lua
 require("submodsearcher")
 local GUIFW = require("lua-gl.guifw_headless")
@@ -90,6 +90,86 @@ check(juncSize(juncs[1]) == size0,"the junction back to its size")
 c:setStyle(conn,{width = 5})
 c:erase()
 check(c.styles == nil,"erase drops the styles")
+
+-- Objects share the same style API, but draw with different kinds of attributes.
+local line = assert(c:drawObj("LINE",{{x = 10,y = 10},{x = 200,y = 10}}))
+local label = assert(c:drawObj("TEXT",{{x = 300,y = 300}},{text = "Load"}))
+local box = assert(c:drawObj("FILLEDRECT",{{x = 10,y = 100},{x = 30,y = 120}}))
+assert(c:drawConnector({{start_x = 50,start_y = 150,end_x = 200,end_y = 150}}))
+local wire = c.drawn.conn[1]
+local function drawObjects()
+	local ctx = GUIFW.newContext(800,600)
+	RENDER.render(c,ctx)
+	return ctx.ops[1].pen,ctx.ops[2].font,ctx.ops[3].fill,ctx.ops[4].pen
+end
+local defaultPen,defaultFont,defaultFill,defaultWire = drawObjects()
+local undo = {}
+c:addHook("UNDOADDED",function(diff) undo[#undo + 1] = diff end)
+local original = c:save()
+local preview = {color = BLUE,typeface = "Helvetica"}
+c:setStyle(line,preview)
+c:setStyle(label,preview)
+c:setStyle(box,preview)
+c:setStyle(wire,{color = RED})
+local pen,font,fill,wirePen = drawObjects()
+check(pen.color == BLUE and font.color == BLUE and font.typeface == "Helvetica" and fill.color == BLUE,
+	"one style on a line, text and fill")
+check(wirePen.color == RED,"the wire has its own style")
+c:setStyle(wire,nil)
+pen,font,fill,wirePen = drawObjects()
+check(wirePen.color == defaultWire.color and font.color == BLUE,"clearing the wire leaves the text styled")
+check(c:save() == original and #undo == 0,"applying styles leaves the drawing and undo history alone")
+local stroke = {width = 5}
+c:setStyle(line,stroke)
+pen = drawObjects()
+check(pen.width == 5 and pen.color == defaultPen.color,"replacing a style inherits omitted fields from the line")
+c:setStyle(line,nil)
+pen,font,fill = drawObjects()
+check(pen.width == defaultPen.width and font.color == BLUE and fill.color == BLUE,"clear just the line")
+stroke.width = 3
+c:setStyle(line,stroke)
+check(drawObjects().width == 3,"reapply an edited style table")
+c:clearStyles()
+pen,font,fill = drawObjects()
+check(pen.width == defaultPen.width and font.color == defaultFont.color and fill.color == defaultFill.color,
+	"clear all restores the defaults")
+check(c:save() == original and #undo == 0,"clearing styles leaves the drawing and undo history alone")
+
+-- A style overrides only the fields it supplies, even on objects with saved attributes.
+local lineAttr,textAttr = {},{}
+for k,v in pairs(c.getDefVisualAttr(1)) do lineAttr[k] = v end
+for k,v in pairs(c.getDefVisualAttr(6)) do textAttr[k] = v end
+lineAttr.color,lineAttr.width = {20,80,40},4
+textAttr.color,textAttr.typeface,textAttr.size = {80,40,20},"Times",18
+assert(c:setObjVisualAttr(line,lineAttr))
+assert(c:setObjVisualAttr(label,textAttr))
+check(#undo == 2,"two saved attribute edits")
+local before = c:save()
+local left = c:textBounds(label)
+c:setStyle(line,preview)
+c:setStyle(label,{color = BLUE,size = 32})
+c:highlight(line,RED)
+c:highlight(label,RED)
+pen,font = drawObjects()
+check(pen.color == RED and font.color == RED and font.size == 32,"highlight takes precedence only for color")
+c:clearHighlights()
+pen,font = drawObjects()
+check(pen.color == BLUE and pen.width == 4,"the styled line keeps its saved width")
+check(font.color == BLUE and font.typeface == "Times" and font.size == 32,"the styled text keeps its typeface")
+check(c:textBounds(label) < left and c:getObjFromXY(left-5,300)[1] == label,"hit test follows the larger text")
+check(select(4,c:drawingExtent()) == select(4,c:textBounds(label)),"the drawing extent includes the larger text")
+check(c:save() == before and #undo == 2,"temporary overrides do not replace saved attributes or add undo steps")
+c:setStyle(label,nil)
+pen,font = drawObjects()
+check(font.color == textAttr.color and font.size == textAttr.size and pen.color == BLUE,"clear just the text")
+check(c:textBounds(label) == left and #c:getObjFromXY(left-5,300) == 0,"text bounds restored")
+c:clearStyles()
+pen = drawObjects()
+check(pen.color == lineAttr.color and pen.width == 4,"clear all restores the saved line")
+check(c:save() == before and #undo == 2,"clearing temporary overrides leaves both saved edits intact")
+c:undo(undo[2])
+pen,font = drawObjects()
+check(label.vattr == nil and font.typeface == defaultFont.typeface and pen.width == 4,"undo still reverts the last saved edit")
 
 print(fails == 0 and "ALL OK" or (fails.." FAILED"))
 os.exit(fails == 0 and 0 or 1)
