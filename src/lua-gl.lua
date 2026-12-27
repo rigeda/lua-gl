@@ -1,6 +1,6 @@
 -- Lua-GL main module file
 -- Lua-GL is a library for easy creation of graphical drawing software like schematic editors, etc.
--- Website: http://lua-gl.rigeda.org/
+-- Website: https://lua-gl.rigeda.org/
 -- Source: https://github.com/rigeda/lua-gl
 -- LICENSE:
 --[[

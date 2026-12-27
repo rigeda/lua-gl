@@ -77,9 +77,9 @@ The Demo also uses [LuaTerminal](https://github.com/aryajur/LuaTerminal) and [su
 
 ## Resources
 
-[Documentation](https://github.com/Deepak123bharat/lua-gl/wiki)
+[Website](https://lua-gl.rigeda.org/)
 
 [Demo Project](https://github.com/rigeda/lua-gl/blob/master/Demo/DemoProject.lua)
 
 ## Get in Touch
-Gitter: https://gitter.im/Lua-GL/
+[Issues](https://github.com/rigeda/lua-gl/issues) on GitHub.
