@@ -18,7 +18,7 @@ All the code that uses a GUI library is in one backend module. The rest of lua-g
 
 `lua-gl.guifw` selects the backend: the one the application put in `package.loaded["lua-gl.guifw"]` before loading lua-gl, else wx if wxLua is loaded, IUP if iuplua is loaded, else wx. The backend interface is documented at the top of `src/lua-gl/guifw_iup.lua`; a new backend (another GUI library, a mobile platform) is one module providing those functions.
 
-The graphical constants (line styles, fill styles, alignments, mouse buttons) are lua-gl's own (`src/lua-gl/constants.lua`, also available as `cnvobj.GRAPHICS` and `cnvobj.MOUSE`). Each backend maps them to its library, so drawings saved with one backend load with any other.
+The graphical constants (line styles, fill styles, alignments, mouse buttons) are lua-gl's own (`src/lua-gl/constants.lua`, also available as `luaglcnv.GRAPHICS` and `luaglcnv.MOUSE`). Each backend maps them to its library, so drawings saved with one backend load with any other.
 
 ## Quick start (wxLua)
 
@@ -27,26 +27,26 @@ require("wx")
 local LGL = require("lua-gl")
 
 local frame = wx.wxFrame(wx.NULL, wx.wxID_ANY, "lua-gl")
-local cnvobj = LGL.new{parent = frame, width = 700, height = 500, grid_x = 10, grid_y = 10,
+local luaglcnv = LGL.new{parent = frame, width = 700, height = 500, grid_x = 10, grid_y = 10,
 	snapGrid = true, gridVisibility = true}
 local sizer = wx.wxBoxSizer(wx.wxVERTICAL)
-sizer:Add(cnvobj.cnv, 1, wx.wxEXPAND)	-- cnvobj.cnv is the canvas window
+sizer:Add(luaglcnv.cnv, 1, wx.wxEXPAND)	-- luaglcnv.cnv is the canvas window
 frame:SetSizerAndFit(sizer)
 
 -- Two blocks with a port each and a connector between them
-local b1 = cnvobj:drawObj("RECT", {{x = 100, y = 100}, {x = 200, y = 250}})
-local b2 = cnvobj:drawObj("RECT", {{x = 450, y = 200}, {x = 550, y = 350}})
-cnvobj:addPort(200, 180, b1.id)
-cnvobj:addPort(450, 280, b2.id)
-cnvobj:drawConnector({{start_x = 200, start_y = 180, end_x = 450, end_y = 280}})
+local b1 = luaglcnv:drawObj("RECT", {{x = 100, y = 100}, {x = 200, y = 250}})
+local b2 = luaglcnv:drawObj("RECT", {{x = 450, y = 200}, {x = 550, y = 350}})
+luaglcnv:addPort(200, 180, b1.id)
+luaglcnv:addPort(450, 280, b2.id)
+luaglcnv:drawConnector({{start_x = 200, start_y = 180, end_x = 450, end_y = 280}})
 
 frame:Show(true)
 -- Let the user move the first block: it follows the mouse until the next click
-cnvobj:dragObj({b1})
+luaglcnv:dragObj({b1})
 wx.wxGetApp():MainLoop()
 ```
 
-The database coordinates of the drawing have y upwards. `cnvobj.viewPort = {xmin = , ymin = , xmax = }` sets the visible part (pan and zoom) and `cnvobj:drawingExtent()` gives the extent of the drawing.
+The database coordinates of the drawing have y upwards. `luaglcnv.viewPort = {xmin = , ymin = , xmax = }` sets the visible part (pan and zoom) and `luaglcnv:drawingExtent()` gives the extent of the drawing.
 
 ## Logging
 
