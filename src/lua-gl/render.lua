@@ -221,7 +221,7 @@ local function displayShape(base,overrides)
 	return {vAttr = displayNum,visualAttr = getAttrFunc(a),attr = a,getAttrFunc = getAttrFunc}
 end
 
--- A highlight overrides the color of the styled shape.
+-- A highlight replaces only the color of the chosen shape.
 local highlightShapes = setmetatable({},{__mode="k"})	-- shape structure -> {[color key] = highlighted shape structure}
 local function highlighted(shape,color)
 	local byColor = highlightShapes[shape]
@@ -263,9 +263,9 @@ local function styled(st,base)
 end
 
 local function objectShape(cnvobj,item)
-	local base = cnvobj.attributes.visualAttr[item] or shapes[item.shape]
+	local base = shapes[item.shape]
 	local st = cnvobj.styles and cnvobj.styles[item]
-	return st and styled(st,base) or base
+	return cnvobj.attributes.visualAttr[item] or (st and styled(st,base)) or base
 end
 
 -- Measure text with the same font, alignment and orientation used for drawing it.

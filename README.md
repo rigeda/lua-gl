@@ -50,7 +50,13 @@ The database coordinates of the drawing have y upwards. `cnvobj.viewPort = {xmin
 
 ## Temporary styles
 
-Use `setStyle` to preview changes without editing the saved drawing or adding undo steps. On objects, each style overrides only the supplied attributes. A selection highlight takes priority over the temporary color.
+Use `setStyle` to change the display without editing the saved drawing or adding undo steps. Objects and wires use the same order of precedence.
+
+1. If the item has attributes saved with `setObjVisualAttr`, `setSegVisualAttr` or `setConnVisualAttr`, Lua-GL uses them in full.
+2. If only a temporary style is set, Lua-GL applies it over the defaults.
+3. If neither is set, Lua-GL uses the default appearance.
+
+For wires, Lua-GL checks the segment before its connector at each step. A selection highlight then replaces only the color, preserving the chosen line width, font and other attributes.
 
 ```lua
 local line = cnvobj:drawObj("LINE", {{x = 100, y = 300}, {x = 200, y = 300}})
@@ -64,7 +70,7 @@ cnvobj:setStyle(line, nil)
 cnvobj:refresh()
 ```
 
-`cnvobj:clearStyles()` clears all temporary styles, including those on connectors and segments. Refresh the canvas to see the change. On connectors and segments, saved attributes take priority over temporary styles.
+`cnvobj:clearStyles()` clears all temporary styles, including those on connectors and segments. Refresh the canvas to see the change.
 
 ## Logging
 

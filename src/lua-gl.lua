@@ -1606,10 +1606,10 @@ objFuncs = {
 		cnvobj.highlights = nil
 	end,
 	-- Give an object, connector or segment a temporary display style, or pass nil to clear that item's style.
-	-- For objects, override just the supplied attributes (e.g. color, line width or text size) on top of the
-	-- saved or default appearance. A highlight takes precedence over the style's color.
-	-- For wires, saved segment and connector attributes come first, then the segment style, connector style
-	-- and connector defaults. A junction uses the widest wire's color and grows by its width beyond the default.
+	-- Saved attributes take precedence over temporary styles. Without saved attributes, Lua-GL applies
+	-- the style over the defaults. A highlight then replaces only the color.
+	-- For a wire, check the segment before its connector for saved attributes, then for temporary styles.
+	-- A junction uses the widest wire's color and grows by its width beyond the default.
 	-- Styles are never saved or recorded for undo. Refresh to see the change.
 	setStyle = RENDER.setStyle,
 	-- Remove every display style set with setStyle (refresh to see it)
