@@ -1346,6 +1346,9 @@ objFuncs = {
 			handleMarker = {color=, size=}	-- the look of the resize handles of the objects in cnvobj.handles (an
 										-- array the application sets, e.g. to the selected shape): filled squares,
 										-- size half the side in pixels (default 4); on screen only
+			leaderAttr = {color=, style=, width=, join=, cap=}	-- the look of the leader lines of cnvobj.leaders (an
+										array {{x1,y1,x2,y2}, ...} or a function(cnvobj) giving one, that the
+										application sets), on screen and in prints; a default is set
 			backgroundColor = {R,G,B},	-- Array containing the background color R,G,B, default is {255,255,255}
 			gridColor = {R,G,B},		-- (OPTIONAL) the color of the grid lines, default the inverse of the background
 			visualProp = <array>,		-- Array containing list of attribute tables that will set the drawing settings for each of the following items:
@@ -1381,6 +1384,13 @@ objFuncs = {
 				size = 4,
 			}
 		cnvobj.viewOptions.handleMarker = cnvobj.viewOptions.handleMarker or {color = {0, 120, 255}, size = 4}
+		cnvobj.viewOptions.leaderAttr = cnvobj.viewOptions.leaderAttr or {
+				color = {128, 128, 128},
+				style = C.DOTTED,
+				width = 1,
+				join = C.MITER,
+				cap = C.CAPFLAT,
+			}
 		cnvobj.viewOptions.backgroundColor = cnvobj.viewOptions.backgroundColor or {255,255,255}
 		cnvobj.viewOptions.junction = cnvobj.viewOptions.junction or {
 				dx = 3,

@@ -407,6 +407,19 @@ function render(cnvobj,ctx,vp,showGrid)
 			end
 		end
 	end
+	-- The leader lines of the application: cnvobj.leaders, an array {{x1,y1,x2,y2}, ...} in database coordinates or a
+	-- function(cnvobj) giving one (e.g. from a text moved away to the point it names), drawn with
+	-- viewOptions.leaderAttr, on screen and in prints
+	local leaders = cnvobj.leaders
+	if type(leaders) == "function" then leaders = leaders(cnvobj) end
+	if type(leaders) == "table" and #leaders > 0 and vOptions.leaderAttr then
+		getPortAttr(vOptions.leaderAttr)(ctx,1)	-- zoom 1: the line width is in pixels at any zoom
+		local lineDraw = shapes.LINE.draw
+		for j = 1,#leaders do
+			local l = leaders[j]
+			lineDraw(cnvobj,ctx,{l[1],l[3]},{l[2],l[4]},l,zoom,xm,ym)
+		end
+	end
 	-- The port markers over everything: a small square of the same size on the screen at any zoom
 	local pm = vOptions.portMarker
 	if vOptions.showPorts and showGrid ~= false and pm and #cnvobj.drawn.port > 0 then
