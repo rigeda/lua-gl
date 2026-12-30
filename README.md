@@ -48,6 +48,29 @@ wx.wxGetApp():MainLoop()
 
 The database coordinates of the drawing have y upwards. `luaglcnv.viewPort = {xmin = , ymin = , xmax = }` sets the visible part (pan and zoom) and `luaglcnv:drawingExtent()` gives the extent of the drawing.
 
+## What a point hits
+
+`cnvobj:getObjFromXY(x,y)` lists the objects at a point (a click) and `cnvobj:getConnFromXY(x,y)` the connectors,
+with the segments of each near it. "Near" is within half a grid step (`min(grid_x, grid_y)/2`). Each shape has its
+own rule:
+
+| Shape | Hit |
+|---|---|
+| LINE | near the line |
+| RECT (hollow) | near one of its four edges: its inside is not the rectangle |
+| FILLEDRECT, IMAGE | anywhere inside |
+| BLOCKINGRECT | anywhere inside: it is an area (the routers keep connectors out of it) |
+| ELLIPSE (hollow) | near its outline |
+| FILLEDELLIPSE | anywhere inside |
+| ARC | near its curve |
+| FILLEDARC (sector) | anywhere inside the sector |
+| TEXT | inside the box of its text (an empty text: never) |
+| connector segments | near the segment |
+
+Shapes that look closed but are separate objects, such as four lines drawn as a box, are separate lines: a point
+inside them hits none. To make an area selectable, draw it as a filled shape or put a blocking rectangle over it
+(rigeda puts one over every part's body).
+
 ## Logging
 
 Give lua-gl a [LuaLogging](https://github.com/lunarmodules/lualogging) logger (or any object with its methods) with the `logger` option of `lua-gl.new`. lua-gl logs the mouse events and the operation receiving them, operations starting and ending, hooks, undo recording, re-entrant events and errors with their traceback. See `src/lua-gl/logger.lua`.

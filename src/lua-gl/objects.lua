@@ -67,7 +67,9 @@ getObjFromID = function(cnvobj,objID)
 	return nil,"No object found"
 end
 
--- this function take x & y as input and return shapeID if point (x, y) is near to the shape
+-- The objects at the point x,y (a click), each by its shape's rule (README: What a point hits): near a line, an edge
+-- of a hollow rectangle, an outline or a curve; anywhere inside a filled shape, a picture, a blocking rectangle or a
+-- text's box. Near: within half a grid step
 getObjFromXY = function(cnvobj,x,y)
 	if not cnvobj or type(cnvobj) ~= "table" then
 		return nil,"Not a valid lua-gl object"
