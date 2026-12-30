@@ -240,6 +240,10 @@ end
 
 -- One style table can be shared by different shapes, each with its own attributes.
 local styleShapes = setmetatable({},{__mode="k"})
+-- Give an object, connector or segment a temporary display style (attr: color, width, style, typeface, size ...),
+-- or nil to clear that item's style. Saved attributes (setObjVisualAttr, setSegVisualAttr, setConnVisualAttr) come
+-- first; without them the style applies over the defaults; a highlight then replaces only the color. For a wire,
+-- the segment is checked before its connector. Styles are never saved or recorded for undo. Refresh to see the change.
 function setStyle(cnvobj,item,attr)
 	cnvobj.styles = cnvobj.styles or setmetatable({},{__mode="k"})
 	cnvobj.styles[item] = attr
