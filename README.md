@@ -71,6 +71,30 @@ Shapes that look closed but are separate objects, such as four lines drawn as a 
 inside them hits none. To make an area selectable, draw it as a filled shape or put a blocking rectangle over it
 (rigeda puts one over every part's body).
 
+## Temporary styles
+
+Use `setStyle` to change the display without editing the saved drawing or adding undo steps. Objects and wires use the same order of precedence.
+
+1. If the item has attributes saved with `setObjVisualAttr`, `setSegVisualAttr` or `setConnVisualAttr`, Lua-GL uses them in full.
+2. If only a temporary style is set, Lua-GL applies it over the defaults.
+3. If neither is set, Lua-GL uses the default appearance.
+
+For wires, Lua-GL checks the segment before its connector at each step. A selection highlight then replaces only the color, preserving the chosen line width, font and other attributes.
+
+```lua
+local line = cnvobj:drawObj("LINE", {{x = 100, y = 300}, {x = 200, y = 300}})
+local label = cnvobj:drawObj("TEXT", {{x = 200, y = 320}}, {text = "Load"})
+cnvobj:setStyle(line, {color = {0, 100, 200}, width = 3})
+cnvobj:setStyle(label, {color = {180, 40, 20}, size = 20})
+cnvobj:refresh()
+
+-- Later, restore just the line and leave the label styled.
+cnvobj:setStyle(line, nil)
+cnvobj:refresh()
+```
+
+`cnvobj:clearStyles()` clears all temporary styles, including those on connectors and segments. Refresh the canvas to see the change.
+
 ## Logging
 
 Give lua-gl a [LuaLogging](https://github.com/lunarmodules/lualogging) logger (or any object with its methods) with the `logger` option of `lua-gl.new`. lua-gl logs the mouse events and the operation receiving them, operations starting and ending, hooks, undo recording, re-entrant events and errors with their traceback. See `src/lua-gl/logger.lua`.
