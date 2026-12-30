@@ -22,4 +22,7 @@ for _,grid in ipairs({1,5,10}) do
 	assert(#rect:getObjFromXY(10,-offset) == 1,"at the rectangle tolerance")
 	assert(#rect:getObjFromXY(10,10) == 0,"inside a hollow rectangle")
 	assert(#rect:getObjFromXY(10,-offset-1) == 0,"outside the rectangle tolerance")
+	local blk = canvas("BLOCKINGRECT",20,20,0,0)
+	assert(#blk:getObjFromXY(10,10) == 1,"inside a blocking rectangle: an area")
+	assert(#blk:getObjFromXY(30,10) == 0,"outside a blocking rectangle")
 end

@@ -72,7 +72,9 @@ local function checkXY(cnvobj,obj, x, y, res)
 	local x3, y3 = obj.x[2] , obj.y[2]
 	local x2, y2, x4, y4 = x1, y3, x3, y1
 
-	if obj.shape == "RECT" or obj.shape == "BLOCKINGRECT" or degenerate(obj.x,obj.y) then
+	-- A hollow rectangle is hit on its edges; a filled one, a picture and a blocking rectangle (an area: the routers
+	-- keep wires out of it) anywhere inside
+	if obj.shape == "RECT" or degenerate(obj.x,obj.y) then
 		if x < min(x1,x3) - res or x > max(x1,x3) + res
 			or y < min(y1,y3) - res or y > max(y1,y3) + res then
 			return nil
