@@ -1730,7 +1730,8 @@ new = function(para)
 	* Mode 0 - Fully Manual. A single segment is made from source to destination irrespective of routing matrix
 	* Mode 1 - Fully Manual orthogonal. Segments can only be vertical or horizontal. From source to destination whichever is longer of the 2 would be returned
 	* Mode 2 - Manual orthogonal with routing matrix guidance?
-	* Mode 9 - Auto-routing with BFS algorithm.
+	* Mode 9 - Auto-routing: a shortest route with the fewest bends (set lua-gl.router bendCost, in grid steps, to let a route
+	  be longer by up to that many steps to save a bend)
 ]]
 		router = {
 			[0] = router.noRoute,

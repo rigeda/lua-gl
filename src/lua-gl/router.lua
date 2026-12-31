@@ -9,6 +9,8 @@ local max = math.max
 local abs = math.abs
 local floor = math.floor
 local rep = string.rep
+local next = next
+local concat = table.concat
 
 local tu = require("tableUtils")
 local coorc = require("lua-gl.CoordinateCalc")
@@ -390,20 +392,69 @@ function orthoRouteRM(rM,srcX,srcY,destX,destY,stepX,stepY,minX,minY,maxX,maxY)
 	end	
 end
 
--- BFS algorithm implementation for routing connector
--- function to find the shortest path and string between 
--- a given source cell to a destination cell. 
+-- The cost of a bend in a BFS route, in grid steps. 0: the route is a shortest one and of those the one with the
+-- fewest bends. More: a route may be longer by up to this many steps to save a bend (set router.bendCost)
+bendCost = 0
+
+-- A binary heap of route states ordered by cost, then bends, then the order they were added (so the route found is
+-- always the same)
+local function before(a,b)
+	if a.cost ~= b.cost then return a.cost < b.cost end
+	if a.bends ~= b.bends then return a.bends < b.bends end
+	return a.seq < b.seq
+end
+
+local function heapPush(h,v)
+	local n = #h + 1
+	h[n] = v
+	while n > 1 do
+		local p = floor(n/2)
+		if before(h[n],h[p]) then
+			h[n],h[p] = h[p],h[n]
+			n = p
+		else
+			break
+		end
+	end
+end
+
+local function heapPop(h)
+	local top = h[1]
+	local n = #h
+	h[1] = h[n]
+	h[n] = nil
+	n = n - 1
+	local i = 1
+	while true do
+		local l,r,m = 2*i,2*i+1,i
+		if l <= n and before(h[l],h[m]) then m = l end
+		if r <= n and before(h[r],h[m]) then m = r end
+		if m == i then break end
+		h[i],h[m] = h[m],h[i]
+		i = m
+	end
+	return top
+end
+
+-- Autorouting for a connector: a search over the grid points for the route from the source to the destination
+-- with the least cost: its length in steps plus bendCost for each bend, and of those the one with the fewest bends.
+-- So with bendCost 0 the route is a shortest one with the fewest bends.
 -- rM is the routing Matrix object which is used to check for valid paths. rM is not modified in any way
 -- srcX and srcY are the starting coordinates
 -- destX and destY are the ending coordinates
 -- stepX and stepY are the increments to apply to X and Y to get to the next coordinate in the X and Y directions
-function BFS(rM,srcX,srcY,destX,destY,stepX,stepY,minX,minY,maxX,maxY) 
+-- minX,minY,maxX,maxY (optional) limit the search area: the routing matrix's extent and the end points by default
+-- bendCostArg (optional) the cost of a bend in steps for this route (the module's bendCost by default)
+-- Returns the route as a string of steps: L, U, D, R. When the destination cannot be reached, the route to the
+-- point closest to it.
+function BFS(rM,srcX,srcY,destX,destY,stepX,stepY,minX,minY,maxX,maxY,bendCostArg) 
 
 	-- Setup the Matrix width and height according to the min and max in the routing matrix
 	minX = minX or min(rM.minX - stepX,destX-stepX,srcX-stepX)
 	minY = minY or min(rM.minY - stepY,destY-stepY,srcY-stepY)
 	maxX = maxX or max(rM.maxX + stepX,destX+stepX,srcX+stepX)
 	maxY = maxY or max(rM.maxY + stepY,destY+stepY,srcY+stepY)
+	local bc = bendCostArg or M.bendCost or 0
 	
 	-- These arrays are used to get row and column 
 	-- numbers of 4 neighbours of a given cell 
@@ -411,66 +462,147 @@ function BFS(rM,srcX,srcY,destX,destY,stepX,stepY,minX,minY,maxX,maxY)
 	local delY = {0, -stepY, stepY, 0} 
 	local stepStr = {"L","U","D","R"}
 	
-	local visited = {}	-- To mark the visited coordinates
-	
-	visited[srcX] = {}
-	-- Mark the source cell as visited 
-	visited[srcX][srcY] = true; 
-  
-	-- Create a queue for BFS where the nodes from where exploration has not been fully completed are placed
-	local q = {}
-	local dist,str,dist2,str2
-
-	q[#q+1] = {srcX, srcY, ""}
-	dist = abs(destX-srcX)+abs(destY-srcY)
-	str = ""	-- To store the string to the closest approach
-  
-	-- Do a BFS starting from source cell 
-	local head = 1	-- The front of the queue (taking from the front by moving it is faster than table.remove)
-	local tail = #q	-- The back of the queue
-	while head <= tail do 
-		
-		-- If we have reached the destination cell we are done 
-		-- Since this is a que (FIFO) so we always check the 1st element 
-		local pt = q[head]
-		if (pt[1] == destX and pt[2] == destY) then
-			return pt[3] 
+	-- A grid point has a number key: its step counts from the source in x and y (KX steps apart in x)
+	local KX = 2^21
+	local delK = {-KX, -1, 1, KX}
+	local best = {}		-- best[key*8+dir]: the best state found at a point going in direction dir (0 at the source)
+	local valid = {}	-- valid[key*8+dir]: the cached validStep answer for the step from a point in direction dir
+	-- The route to a state: follow the parents back
+	local function route(st)
+		local t = {}
+		while st.parent do
+			t[#t+1] = stepStr[st.dir]
+			st = st.parent
 		end
-		-- Otherwise dequeue the front cell in the queue 
-		-- and enqueue its adjacent cells 
-		q[head] = nil
-		head = head + 1
-		
-		for i=1, 4 do
-			-- Coordinates for the adjacent cell
-			srcX = pt[1] + delX[i]
-			srcY = pt[2] + delY[i]
-		   
-			-- if adjacent cell is valid, has path and 
-			-- not visited yet, enqueue it. 
-			
---			if valid(srcX, srcY) and rM:validStep(pt[1],pt[2],srcX,srcY,destX,destY) and not visited[srcX][srcY] then
-			if srcX >= minX and srcX <= maxX and srcY >= minY and srcY <= maxY and rM:validStep(pt[1],pt[2],srcX,srcY,destX,destY) and (not visited[srcX] or not visited[srcX][srcY]) then
-				-- mark cell as visited and enqueue it 
-				visited[srcX] = visited[srcX] or {}
-				visited[srcX][srcY] = true
-				-- Add the step string
-				str2 = pt[3]..stepStr[i]
-				-- Add the adjacent cell
-				--insert(q, { srcX, srcY, pt[3] + 1, str})
-				tail = tail + 1
-				q[tail] = { srcX, srcY, str2}
-				dist2 = abs(destX-srcX)+abs(destY-srcY)
-				if dist2 < dist then
-					dist = dist2
-					str = str2
+		-- reverse
+		local n = #t
+		for i = 1,floor(n/2) do
+			t[i],t[n-i+1] = t[n-i+1],t[i]
+		end
+		return concat(t)
+	end
+	
+	local seq = 0
+	local start = {x = srcX,y = srcY,k = 0,dir = 0,cost = 0,bends = 0,seq = seq}
+	best[0] = start
+	-- The closest approach, for a destination that cannot be reached
+	local closest,closeDist = start,abs(destX-srcX)+abs(destY-srcY)
+	-- The states to go on from: with a whole number bend cost in buckets by cost (every step costs at least 1, so a
+	-- state's cost and bends are final once the buckets before it are done), else in a heap
+	local buckets = bc == floor(bc) and {[0] = {start}}
+	local h = not buckets and {start}
+	local cur,curList,ci = 0,buckets and buckets[0],0
+	local found	-- the state at the destination with the fewest bends at the least cost
+	local function nextState()
+		if not buckets then
+			return heapPop(h)
+		end
+		while true do
+			ci = ci + 1
+			local st = curList and curList[ci]
+			if st then
+				return st
+			end
+			buckets[cur] = nil
+			if found or not next(buckets) then	-- the destination is reached at this cost: done
+				return nil
+			end
+			cur,ci = cur + 1,0
+			curList = buckets[cur]
+		end
+	end
+	local function add(ns)
+		if buckets then
+			local l = buckets[ns.cost]
+			if not l then
+				l = {}
+				buckets[ns.cost] = l
+			end
+			l[#l+1] = ns
+		else
+			heapPush(h,ns)
+		end
+	end
+	
+	while true do
+		local st = nextState()
+		if not st then break end
+		local sk = st.k
+		if best[sk*8+st.dir] == st then	-- not replaced by a better way to the same state
+			if st.x == destX and st.y == destY then
+				if not buckets then
+					return route(st)	-- the heap gives the fewest bends first
+				end
+				-- the others of this cost may have fewer bends
+				if not found or st.bends < found.bends then
+					found = st
 				end
 			end
-		end		-- for i=1, 4 do ends 
-	end		-- while #q > 0 do  ends
+			for i = 1,(found and 0 or 4) do
+				local nx,ny = st.x + delX[i],st.y + delY[i]
+				if nx >= minX and nx <= maxX and ny >= minY and ny <= maxY and 
+				  (st.dir == 0 or st.dir + i ~= 5) then	-- not going back the way it came (L+R, U+D are 5)
+					local bend = (st.dir ~= 0 and st.dir ~= i) and 1 or 0
+					local c,b = st.cost + 1 + bend*bc,st.bends + bend
+					local nk = sk + delK[i]
+					local old = best[nk*8+i]
+					-- Skip it when for every way it can go on from the point, a state already there does as well: the
+					-- rest of a route depends only on the point and the direction it leaves in
+					local dominated = true
+					for j = 1,4 do
+						if j + i ~= 5 then	-- it cannot go back
+							local jc,jb = c,b
+							if j ~= i then
+								jc,jb = c + bc,b + 1
+							end
+							local covered = false
+							for e = 1,4 do
+								local es = e ~= i and best[nk*8+e]
+								if es and es.dir + j ~= 5 then
+									local ec,eb = es.cost,es.bends
+									if e ~= j then
+										ec,eb = ec + bc,eb + 1
+									end
+									if ec < jc or (ec == jc and eb <= jb) then
+										covered = true
+										break
+									end
+								end
+							end
+							if not covered then
+								dominated = false
+								break
+							end
+						end
+					end
+					if not dominated and (not old or c < old.cost or (c == old.cost and b < old.bends)) then
+						local vk = sk*8+i
+						local v = valid[vk]
+						if v == nil then
+							v = rM:validStep(st.x,st.y,nx,ny,destX,destY)
+							valid[vk] = v
+						end
+						if v then
+							seq = seq + 1
+							local ns = {x = nx,y = ny,k = nk,dir = i,cost = c,bends = b,seq = seq,parent = st}
+							best[nk*8+i] = ns
+							add(ns)
+							local d = abs(destX-nx)+abs(destY-ny)
+							if d < closeDist or (d == closeDist and before(ns,closest)) then
+								closest,closeDist = ns,d
+							end
+						end
+					end
+				end
+			end
+		end
+	end
   
+	if found then
+		return route(found)
+	end
 	-- Could not reach destination, return the closest approached step
-	return str
+	return route(closest)
 end
 
 -- Function to generate connector segment coordinates given the starting X, Y and the ending x,y coordinates
