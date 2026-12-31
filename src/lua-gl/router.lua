@@ -37,6 +37,88 @@ local function fillLimits(rm,x,y)
 	end
 end
 
+-- The size of a bucket of the blocking rectangle index (in coordinate units)
+local BUCKET = 64
+
+-- Whether the blocking rectangle v stops the step x1,y1 to x2,y2 (isDst: x2,y2 is the final destination)
+local function blockedBy(v,x1,y1,x2,y2,isDst)
+	-- doIntersect (p1,q1 the rectangle edge, p2,q2 the step):
+	-- Returns 5 if they intersect
+	-- Returns 1 if p2 lies on p1 q1
+	-- Returns 2 if q2 lies on p1 q1
+	-- Returns 3 if p1 lies on p2 q2 
+	-- Returns 4 if q1 lies on p2 q2
+	-- Returns false if no intersection
+	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
+	-- 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
+	-- 2: stepping on the edge is allowed only to connect there: the final destination
+	local doIntersect = coorc.doIntersect
+	local r = doIntersect(v.x1,v.y1,v.x1,v.y2,x1,y1,x2,y2)
+	if r and (r > 2 or (r == 2 and not isDst)) then return true end
+	r = doIntersect(v.x1,v.y1,v.x2,v.y1,x1,y1,x2,y2)
+	if r and (r > 2 or (r == 2 and not isDst)) then return true end
+	r = doIntersect(v.x1,v.y2,v.x2,v.y2,x1,y1,x2,y2)
+	if r and (r > 2 or (r == 2 and not isDst)) then return true end
+	r = doIntersect(v.x2,v.y1,v.x2,v.y2,x1,y1,x2,y2)
+	if r and (r > 2 or (r == 2 and not isDst)) then return true end
+	return false
+end
+
+-- Make the index validStep uses to find the items near a step: the segment end points (ends[x][y]), the spans of
+-- the vertical segments on each x (vx[x] = {lo,hi,lo,hi...}) and horizontal ones on each y (hy[y]), and the
+-- blocking rectangles in each bucket they touch (blk[bx][by] = {rect...}, a bucket is BUCKET units square) and all
+-- of them (blkList). Any change to the matrix drops it (rm.idx = nil).
+local function buildIndex(rm)
+	local ends,vx,hy,blk,blkList = {},{},{},{},{}
+	local function addEnd(x,y)
+		local e = ends[x]
+		if not e then
+			e = {}
+			ends[x] = e
+		end
+		e[y] = true
+	end
+	local function addSpan(t,k,a,b)
+		local l = t[k]
+		if not l then
+			l = {}
+			t[k] = l
+		end
+		l[#l+1] = min(a,b)
+		l[#l+1] = max(a,b)
+	end
+	for _,v in pairs(rm.vsegs) do
+		addSpan(vx,v.x1,v.y1,v.y2)
+		addEnd(v.x1,v.y1)
+		addEnd(v.x1,v.y2)
+	end
+	for _,v in pairs(rm.hsegs) do
+		addSpan(hy,v.y1,v.x1,v.x2)
+		addEnd(v.x1,v.y1)
+		addEnd(v.x2,v.y1)
+	end
+	for _,v in pairs(rm.blksegs) do
+		blkList[#blkList+1] = v
+		for bx = floor(min(v.x1,v.x2)/BUCKET),floor(max(v.x1,v.x2)/BUCKET) do
+			local col = blk[bx]
+			if not col then
+				col = {}
+				blk[bx] = col
+			end
+			for by = floor(min(v.y1,v.y2)/BUCKET),floor(max(v.y1,v.y2)/BUCKET) do
+				local cell = col[by]
+				if not cell then
+					cell = {}
+					col[by] = cell
+				end
+				cell[#cell+1] = v
+			end
+		end
+	end
+	rm.idx = {ends = ends,vx = vx,hy = hy,blk = blk,blkList = blkList}
+	return rm.idx
+end
+
 -- routing matrix metatable
 local rmMeta = {
 	__index = {
@@ -48,6 +130,7 @@ local rmMeta = {
 				-- This segment is vertical
 				rm.vsegs[key] ={x1 = x1,x2=x2,y1=y1,y2=y2}
 			end
+			rm.idx = nil
 			fillLimits(rm,x1,y1)
 			fillLimits(rm,x2,y2)
 			return true
@@ -55,6 +138,7 @@ local rmMeta = {
 		removeSegment = function(rm,key)
 			rm.hsegs[key] = nil
 			rm.vsegs[key] = nil
+			rm.idx = nil
 			return true
 		end,
 		getSegment = function(rm,key)	-- Returns the copy of the structure stored in the outing matrix fot the given key
@@ -77,12 +161,14 @@ local rmMeta = {
 		end,
 		addBlockingRectangle = function(rm,key,x1,y1,x2,y2)
 			rm.blksegs[key] = {x1=x1,y1=y1,x2=x2,y2=y2}
+			rm.idx = nil
 			fillLimits(rm,x1,y1)
 			fillLimits(rm,x2,y2)
 			return true
 		end,
 		removeBlockingRectangle = function(rm,key)
 			rm.blksegs[key] = nil
+			rm.idx = nil
 		end,
 		getBlockingRectangle = function(rm,key)
 			if rm.blksegs[key] then
@@ -127,83 +213,69 @@ local rmMeta = {
 				# Check if x2,y2 is a port and x2==dstX and y2=dstY. x2,y2 can only be a port if it is the destination and not crossing a blocking segment
 				# Check if stepping on segment end points. If it is not the destination then it is not allowed.
 			]]
-			for k,v in pairs(rm.blksegs) do
-				-- Segment 1 is x1,y1 x1,y2 of blksegs
-				local intersect = coorc.doIntersect(v.x1,v.y1,v.x1,v.y2,x1,y1,x2,y2) -- p1,q1,p2,q2
-				-- doIntersect:
-				-- Returns 5 if they intersect
-				-- Returns 1 if p2 lies on p1 q1
-				-- Returns 2 if q2 lies on p1 q1
-				-- Returns 3 if p1 lies on p2 q2 
-				-- Returns 4 if q1 lies on p2 q2
-				-- Returns false if no intersection				
-				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
-					return false
+			-- Only the items near the step are checked: the index (made again after the matrix changes) finds them
+			local idx = rm.idx or buildIndex(rm)
+			local isDst = x2 == dstX and y2 == dstY
+			-- The blocking rectangles in the buckets the step touches (all of them for a step over many buckets)
+			local bx1,bx2 = floor(min(x1,x2)/BUCKET),floor(max(x1,x2)/BUCKET)
+			local by1,by2 = floor(min(y1,y2)/BUCKET),floor(max(y1,y2)/BUCKET)
+			if (bx2-bx1+1)*(by2-by1+1) > 16 then
+				local list = idx.blkList
+				for i = 1,#list do
+					if blockedBy(list[i],x1,y1,x2,y2,isDst) then
+						return false
+					end
 				end
-				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
-				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
-					-- case 2: stepping on the edge only to connect there: the final destination
-					return false
-				end
-				-- Segment 2 is x1,y1 x2,y1 of blksegs
-				intersect = coorc.doIntersect(v.x1,v.y1,v.x2,v.y1,x1,y1,x2,y2) -- p1,q1,p2,q2
-				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
-					return false
-				end
-				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
-				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
-					-- case 2: stepping on the edge only to connect there: the final destination
-					return false
-				end
-				-- Segment 3 is x1,y2 x2,y2 of blksegs
-				intersect = coorc.doIntersect(v.x1,v.y2,v.x2,v.y2,x1,y1,x2,y2) -- p1,q1,p2,q2
-				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
-					return false
-				end
-				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
-				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
-					-- case 2: stepping on the edge only to connect there: the final destination
-					return false
-				end
-				-- Segment 4 is x2,y1 x2,y2 of blksegs
-				intersect = coorc.doIntersect(v.x2,v.y1,v.x2,v.y2,x1,y1,x2,y2) -- p1,q1,p2,q2
-				if intersect and intersect > 2 then	-- 3,4,5 are not allowed i.e. crossing the blk segment (5), blk segment end lies on the step line (3,4)
-					return false
-				end
-				-- case 1: the step starts on the edge (p2 is the source, already allowed): the other checks still apply
-				if intersect == 2 and not (x2 == dstX and y2 == dstY) then
-					-- case 2: stepping on the edge only to connect there: the final destination
-					return false
-				end				
-			end
-			-- Go through the segments
-			local vmove = x1 == x2
-			local hmove = y1 == y2
-			
-			for k,v in pairs(rm.vsegs) do
-				if vmove and v.x1 == x1 and ((y2 > min(v.y1,v.y2) and y2 < max(v.y1,v.y2)) or  
-				  (y1 > min(v.y1,v.y2) and y1 < max(v.y1,v.y2))) then
-					-- cannot do vertical move on a vertical segment
-					return false
-				end
-				if v.x1 == x2 and (v.y1 == y2  or v.y2 == y2) then
-					-- stepping on end point (only allowed if that is the destination)
-					return x2 == dstX and y2 == dstY
+			else
+				local blk = idx.blk
+				for bx = bx1,bx2 do
+					local col = blk[bx]
+					if col then
+						for by = by1,by2 do
+							local cell = col[by]
+							if cell then
+								for i = 1,#cell do
+									if blockedBy(cell[i],x1,y1,x2,y2,isDst) then
+										return false
+									end
+								end
+							end
+						end
+					end
 				end
 			end
-			for k,v in pairs(rm.hsegs) do 
-				if hmove and v.y1 == y1 and ((x2 > min(v.x1,v.x2) and x2 < max(v.x1,v.x2)) or 
-				  (x1 > min(v.x1,v.x2) and x1 < max(v.x1,v.x2))) then
-					-- cannot do horizontal move on a horizontal segment
-					return false
+			-- The segments on the line of the step: a move may not go along a segment
+			if x1 == x2 then
+				local l = idx.vx[x1]
+				if l then
+					for i = 1,#l,2 do
+						local lo,hi = l[i],l[i+1]
+						if (y2 > lo and y2 < hi) or (y1 > lo and y1 < hi) then
+							-- cannot do vertical move on a vertical segment
+							return false
+						end
+					end
 				end
-				if v.y1 == y2 and (v.x1 == x2 or v.x2 == x2) then
-					-- stepping on end point (only allowed if that is the destination)
-					return x2 == dstX and y2 == dstY
+			end
+			if y1 == y2 then
+				local l = idx.hy[y1]
+				if l then
+					for i = 1,#l,2 do
+						local lo,hi = l[i],l[i+1]
+						if (x2 > lo and x2 < hi) or (x1 > lo and x1 < hi) then
+							-- cannot do horizontal move on a horizontal segment
+							return false
+						end
+					end
 				end
+			end
+			-- stepping on a segment end point or a port (only allowed if that is the destination)
+			local e = idx.ends[x2]
+			if e and e[y2] then
+				return isDst
 			end
 			if rm.ports[x2] and rm.ports[x2][y2] then
-				return x2 == dstX and y2 == dstY
+				return isDst
 			end
 			return true	-- step is allowed
 		end,
@@ -354,19 +426,20 @@ function BFS(rM,srcX,srcY,destX,destY,stepX,stepY,minX,minY,maxX,maxY)
 	str = ""	-- To store the string to the closest approach
   
 	-- Do a BFS starting from source cell 
-	while #q > 0 do 
+	local head = 1	-- The front of the queue (taking from the front by moving it is faster than table.remove)
+	local tail = #q	-- The back of the queue
+	while head <= tail do 
 		
 		-- If we have reached the destination cell we are done 
 		-- Since this is a que (FIFO) so we always check the 1st element 
-		if (q[1][1] == destX and q[1][2] == destY) then
-			return q[1][3] 
+		local pt = q[head]
+		if (pt[1] == destX and pt[2] == destY) then
+			return pt[3] 
 		end
 		-- Otherwise dequeue the front cell in the queue 
 		-- and enqueue its adjacent cells 
-
-		local pt = q[1]
-		
-		remove(q,1); 
+		q[head] = nil
+		head = head + 1
 		
 		for i=1, 4 do
 			-- Coordinates for the adjacent cell
@@ -385,7 +458,8 @@ function BFS(rM,srcX,srcY,destX,destY,stepX,stepY,minX,minY,maxX,maxY)
 				str2 = pt[3]..stepStr[i]
 				-- Add the adjacent cell
 				--insert(q, { srcX, srcY, pt[3] + 1, str})
-				q[#q+1] = { srcX, srcY, str2}
+				tail = tail + 1
+				q[tail] = { srcX, srcY, str2}
 				dist2 = abs(destX-srcX)+abs(destY-srcY)
 				if dist2 < dist then
 					dist = dist2
